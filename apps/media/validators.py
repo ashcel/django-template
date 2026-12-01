@@ -1,3 +1,6 @@
+from collections.abc import Sequence
+from typing import Any
+
 from django.core.exceptions import ValidationError
 from django.template.defaultfilters import filesizeformat
 from django.utils.deconstruct import deconstructible
@@ -24,12 +27,14 @@ class FileMediaValidator:
         "content_type": "Files of type %(content_type)s are not supported.",
     }
 
-    def __init__(self, max_size=None, min_size=None, content_types=()):
+    def __init__(
+        self, max_size: int | None = None, min_size: int | None = None, content_types: Sequence[str] = ()
+    ) -> None:
         self.max_size = max_size
         self.min_size = min_size
         self.content_types = content_types
 
-    def __call__(self, data):
+    def __call__(self, data: Any) -> Any:
         max_size = self.max_size
 
         if self.content_types:
@@ -69,7 +74,7 @@ class FileMediaValidator:
 
         return data
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         return (
             isinstance(other, FileMediaValidator)
             and self.max_size == other.max_size

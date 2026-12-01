@@ -10,9 +10,10 @@ import logging
 import subprocess
 import tempfile
 import uuid
-from collections import namedtuple
+from collections.abc import Iterator
 from io import BytesIO
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import filetype
 import magic
@@ -22,7 +23,6 @@ from django.core.files.uploadedfile import InMemoryUploadedFile
 from ffmpy import FFprobe
 from PIL import Image, ImageOps, ImageSequence
 
-from apps.media import models
 from apps.media.consts import (
     IMAGE_TYPE_LEADERBOARD,
     IMAGE_TYPE_RECTANGLE,
@@ -44,22 +44,24 @@ from apps.media.consts import (
     THUMBNAIL_SIZE,
 )
 
-MediaMetadata = namedtuple(
-    "MediaMetadata",
-    [
-        "size",
-        "file_type",
-        "content_type",
-        "file_extension",
-        "dimension_width",
-        "dimension_height",
-    ],
-)
+if TYPE_CHECKING:
+    from apps.accounts.models import User
+    from apps.media.models import Media
+
+
+class MediaMetadata(NamedTuple):
+    size: int
+    file_type: str | None
+    content_type: str
+    file_extension: str
+    dimension_width: int | None
+    dimension_height: int | None
+
 
 log = logging.getLogger(__name__)
 
 
-def get_video_dimensions(file: File):
+def get_video_dimensions(file: File) -> tuple[int | None, int | None]:
     width, height = None, None
     try:
         # Save the first 100KB to a real file — ffprobe can't read a byte stream.
@@ -83,7 +85,7 @@ def get_video_dimensions(file: File):
                 ],
             ).run(stdout=subprocess.PIPE)
 
-            meta = json.loads(tup_resp[0].decode("utf-8"))["streams"][0]
+            meta = json.loads((tup_resp[0] or b"{}").decode("utf-8"))["streams"][0]
             width = meta["width"]
             height = meta["height"]
 
@@ -95,7 +97,7 @@ def get_video_dimensions(file: File):
     return width, height
 
 
-def get_media_metadata(media: File, read_dimensions=False) -> MediaMetadata:
+def get_media_metadata(media: File, read_dimensions: bool = False) -> MediaMetadata:
     # Make sure we start from the beginning.
     media.seek(0)
 
@@ -116,7 +118,7 @@ def get_media_metadata(media: File, read_dimensions=False) -> MediaMetadata:
         content_type in ("text/plain", "application/octet-stream")
         and getattr(media, "content_type", None) in MEDIA_ACCEPTED_3D
     ):
-        content_type = media.content_type
+        content_type = str(getattr(media, "content_type"))  # noqa: B009
 
     if content_type in MEDIA_ACCEPTED_VIDEO:
         file_type = MEDIA_TYPE_VIDEO
@@ -131,10 +133,10 @@ def get_media_metadata(media: File, read_dimensions=False) -> MediaMetadata:
     else:
         file_type = None
 
-    file_extension = Path(media.name).suffix
+    file_extension = Path(media.name or "").suffix
 
-    dimension_width = None
-    dimension_height = None
+    dimension_width: int | None = None
+    dimension_height: int | None = None
     if read_dimensions:
         if file_type == MEDIA_TYPE_IMAGE:
             dimension_width, dimension_height = get_image_dimensions(media)
@@ -151,15 +153,17 @@ def get_media_metadata(media: File, read_dimensions=False) -> MediaMetadata:
     )
 
 
-def handle_media(media_file, thumbnail=None, owner=None):
+def handle_media(media_file: File, thumbnail: File | None = None, owner: "User | None" = None) -> "Media":
     """Create a Media row from an uploaded file, filling in the metadata."""
+    from apps.media.models import Media
+
     metadata = get_media_metadata(media=media_file, read_dimensions=True)
 
-    media = models.Media.objects.create(
+    media = Media.objects.create(
         file=media_file,
-        file_name=media_file.name,
+        file_name=media_file.name or "",
         file_size=metadata.size,
-        file_type=metadata.file_type,
+        file_type=metadata.file_type or MEDIA_TYPE_IMAGE,
         thumbnail=thumbnail,
         owner=owner,
     )
@@ -172,9 +176,10 @@ def handle_media(media_file, thumbnail=None, owner=None):
     return media
 
 
-def resize_image(image, max_size):
+def resize_image(image: Any, max_size: int) -> Any:
     """Scale an image down so its longest side is ``max_size``, keeping aspect."""
-    with Image.open(image) as img:
+    with Image.open(image) as opened:
+        img: Any = opened
         width, height = img.size
 
         # Skip if already smaller than max.
@@ -195,7 +200,7 @@ def resize_image(image, max_size):
         return img
 
 
-def resize_image_upload(value: InMemoryUploadedFile, max_size: int):
+def resize_image_upload(value: InMemoryUploadedFile, max_size: int) -> InMemoryUploadedFile:
     """Resize an upload in place — use it from a serializer's ``validate_<field>``."""
     img_file = BytesIO()
     img = resize_image(value, max_size)
@@ -214,12 +219,12 @@ def resize_image_upload(value: InMemoryUploadedFile, max_size: int):
     )
 
 
-def get_image_size(image):
+def get_image_size(image: Any) -> tuple[int | None, int | None]:
     width, height = get_image_dimensions(image)
     return width, height
 
 
-def get_image_dimension_type(length, width):
+def get_image_dimension_type(length: int, width: int) -> str:
     if length == width:
         return IMAGE_TYPE_SQUARE
     elif length > width:
@@ -230,9 +235,9 @@ def get_image_dimension_type(length, width):
         return IMAGE_TYPE_LEADERBOARD
 
 
-def exif_transpose(file, format="JPEG"):
+def exif_transpose(file: Any, format: str = "JPEG") -> BytesIO:
     """Bake the EXIF orientation into the pixels so viewers agree on up."""
-    image = Image.open(file)
+    image: Any = Image.open(file)
     image = ImageOps.exif_transpose(image)
 
     buffer = BytesIO()
@@ -241,8 +246,10 @@ def exif_transpose(file, format="JPEG"):
     return buffer
 
 
-def generate_thumbnail_from_image(file, content_type, thumbnail_size=THUMBNAIL_SIZE):
-    image = Image.open(file)
+def generate_thumbnail_from_image(
+    file: Any, content_type: str, thumbnail_size: tuple[int, int] = THUMBNAIL_SIZE
+) -> BytesIO | None:
+    image: Any = Image.open(file)
 
     try:
         buffer = BytesIO()
@@ -265,7 +272,7 @@ def generate_thumbnail_from_image(file, content_type, thumbnail_size=THUMBNAIL_S
     return buffer
 
 
-def resize_gif(source):
+def resize_gif(source: Any) -> BytesIO:
     frames = list(_thumbnail_frames(source))
     output_image = frames[0]
     buffer = BytesIO()
@@ -285,7 +292,7 @@ def resize_gif(source):
     return buffer
 
 
-def _thumbnail_frames(image):
+def _thumbnail_frames(image: Any) -> Iterator[Any]:
     for frame in ImageSequence.Iterator(image):
         new_frame = frame.copy()
         new_frame.thumbnail(THUMBNAIL_SIZE, Image.Resampling.LANCZOS)

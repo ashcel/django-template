@@ -13,6 +13,7 @@ from apps.media.consts import (
     MEDIA_TYPE_DOCUMENT,
     MEDIA_TYPE_IMAGE,
     PLACEHOLDER_THUMBNAIL_URL,
+    THUMBNAIL_SIZE,
 )
 from apps.media.models import Image, Media
 from apps.media.validators import FileMediaValidator
@@ -107,6 +108,7 @@ def test_handle_media_creates_a_row_with_metadata(user):
     media = methods.handle_media(upload(), owner=user)
 
     assert media.owner == user
+    assert media.metadata is not None
     assert media.metadata["width"] == 40
 
 
@@ -173,6 +175,7 @@ def test_resize_image_upload_returns_a_jpeg_upload():
     resized = methods.resize_image_upload(upload(data=png_bytes((400, 200))), 100)
 
     assert resized.content_type == "image/jpeg"
+    assert resized.name is not None
     assert resized.name.endswith(".jpg")
     assert PILImage.open(resized).size == (100, 50)
 
@@ -198,7 +201,8 @@ def test_thumbnails_are_generated_and_bounded(fmt, content_type):
     source = upload(data=png_bytes((2000, 1000), fmt))
     buffer = methods.generate_thumbnail_from_image(source, content_type)
 
-    assert max(PILImage.open(buffer).size) <= max(methods.THUMBNAIL_SIZE)
+    assert buffer is not None
+    assert max(PILImage.open(buffer).size) <= max(THUMBNAIL_SIZE)
 
 
 def test_transparent_png_thumbnails_keep_alpha():
@@ -206,6 +210,7 @@ def test_transparent_png_thumbnails_keep_alpha():
     PILImage.new("P", (10, 10)).save(raw, "PNG", transparency=0)
     buffer = methods.generate_thumbnail_from_image(upload(data=raw.getvalue()), "image/png")
 
+    assert buffer is not None
     assert PILImage.open(buffer).size == (10, 10)
 
 
@@ -217,7 +222,7 @@ def test_gif_thumbnails_resize_every_frame():
     buffer = methods.generate_thumbnail_from_image(upload("a.gif", raw.getvalue(), "image/gif"), "image/gif")
 
     assert buffer is not None
-    assert max(PILImage.open(buffer).size) <= max(methods.THUMBNAIL_SIZE)
+    assert max(PILImage.open(buffer).size) <= max(THUMBNAIL_SIZE)
 
 
 def test_thumbnail_failure_returns_none():
