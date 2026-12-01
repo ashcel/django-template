@@ -18,12 +18,14 @@ Reusable Django + DRF project template: split settings, JWT/OTP account system, 
 - `apps/api/` — `base_rest.py` (BaseREST/ReadOnlyREST, lookup by `public_id`), `authentication.py`, `permissions.py`, `filters.py`, `pagination.py`, `schema.py` (spectacular extensions), `urls.py` (`/api/schema/`, `/api/docs/`), `v1/urls.py`; `tests/urls.py` is a throwaway URLconf over `Media`
 - `apps/health/` — `/healthz` (liveness), `/readyz` (db/cache/migrations checks, 503 on failure); plain Django views, outside DRF
 - `apps/media/` — upload models + validators
+- `apps/notes/` — example resource (model, `selectors.py`, `services.py`, `BaseREST` view, filter, factory, tests); registered in `apps/api/v1/urls.py`; marked for deletion per `docs/example-notes.md`
 - `conftest.py` (root) — shared fixtures: `api_client`, `user`, `auth_client`, autouse `fetch_raise` (FETCH_RAISE; opt out with `@pytest.mark.lazy_fetch`); users come from `apps.accounts.tests.factories.UserFactory`
 - `tests/` — project-level tests (`test_settings.py`: settings contract, run in subprocesses)
 - `.github/` — `workflows/ci.yml` (lint, typecheck, secrets, test+coverage on Postgres 16, checks, docker build-only) and `dependabot.yml` (uv, actions, docker); validate with `uvx check-jsonschema --builtin-schema vendor.github-workflows .github/workflows/ci.yml` (no `act`: needs Docker)
 - `deploy/` — `gunicorn.conf.py` (env-driven, shared by systemd and the image), `systemd/` units + cleanup timer, `deploy.sh` (`make deploy`), `healthcheck.py`
 - `Dockerfile`, `compose.yaml`, `.dockerignore` — production container artifacts, validated statically only (never build/run here)
-- `docs/` — adding-a-new-app, extending-the-template, deploy-systemd, deploy-docker; design docs in `docs/design/` (SPEC.md, OVERRIDES.md — OVERRIDES wins)
+- `copier.yml` + `.copier/stamp.py` + `{{ _copier_conf.answers_file }}.jinja` — stamping new projects (`uvx copier copy --trust <abs path> <dest>`); the task renames `django-template`/`django_template` and drops `apps/notes` unless `keep_notes`; `docs/design/` and `copier.yml` are not copied
+- `docs/` — new-project, adding-a-new-app, api-conventions, example-notes, extending-the-template, upgrading-to-django-6, recipe-stripe-webhooks, recipe-channels (recipes only, nothing in-tree), deploy-systemd, deploy-docker; design docs in `docs/design/` (SPEC.md, OVERRIDES.md — OVERRIDES wins)
 
 ## Commands (from Makefile; `make help` lists all)
 - Run: `make run` · Check: `make check` · Tests: `make test` · Coverage gate: `make cov` · Typecheck: `make typecheck`
@@ -53,7 +55,7 @@ Reusable Django + DRF project template: split settings, JWT/OTP account system, 
 - Optional S3 (django-storages) and Sentry deps are not installed; prod settings activate them only when env vars are set.
 - Hooks: `uv run pre-commit install` (ruff + mypy + gitleaks + file hygiene). `.gitleaks.toml` allowlists the truncated JWT placeholder in docs.
 - Parametrize ids must be deterministic (no `uuid4()` in `parametrize`): xdist workers must collect identical test ids.
-- Every list endpoint (the `apps/api/tests/urls.py` ones today) has a query budget in `apps/api/tests/test_query_counts.py`; add new list endpoints to its `ENDPOINTS`. Warm up an authenticated client first (first call writes `last_seen`).
+- Every list endpoint (the `apps/api/tests/urls.py` ones, plus `/api/v1/notes/` in `apps/notes/tests/test_notes.py`) has a query budget in `apps/api/tests/test_query_counts.py`; add new list endpoints to its `ENDPOINTS`. Warm up an authenticated client first (first call writes `last_seen`).
 - Coverage uses `patch = ["subprocess"]` so `tests/test_settings.py` child interpreters count; `tests/test_settings.py::run` forwards `COVERAGE_*` env for that.
 - Migrations dirs are excluded from ruff. `config/settings/*.py` keep F403/F405 (star imports of `base` are the layout).
 
@@ -64,3 +66,5 @@ Reusable Django + DRF project template: split settings, JWT/OTP account system, 
 ## Verification checklist
 1. `make check` 2. `make cov` (or `make test`) 3. `make lint` and `make typecheck` 4. `makemigrations --check --dry-run` shows no drift (or a new migration file is generated, not applied). 4b. `uv run python manage.py spectacular --validate --fail-on-warn --file $TMPDIR/schema.yml` passes.
 5. Prod settings: `DJANGO_SETTINGS_MODULE=config.settings.production SECRET_KEY=<50+ chars> ALLOWED_HOSTS=example.com DATABASE_URL=postgres://u:p@localhost/db CSRF_TRUSTED_ORIGINS=https://example.com uv run python manage.py check --deploy --fail-level WARNING`
+- Template renames: any new hard-coded `django-template` / `django_template` string is rewritten by `.copier/stamp.py`, so keep that spelling for project-name occurrences. After changing `copier.yml` or the stamp script, stamp into `$TMPDIR` and run `make ci` there (also with `-d keep_notes=true`).
+- The business-name grep from SPEC M7 matches only `docs/design/` (the design docs quote the names they forbid); the stamped project excludes that folder.

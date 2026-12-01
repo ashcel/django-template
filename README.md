@@ -28,19 +28,29 @@ error envelope, an OpenAPI schema and a media app with upload validation.
 - **Tooling** — uv (`pyproject.toml` + `uv.lock`, Python 3.13), ruff
   (lint + format), mypy with django-stubs, pytest (xdist, 85% branch-coverage gate), GitHub
   Actions CI, Dependabot, and a `pre-commit` config (ruff, mypy, gitleaks). `make help` lists the entry points.
-- **Documentation** — `docs/adding-a-new-app.md` (step-by-step) and
-  `docs/extending-the-template.md` (auth, async, storage, CI/CD, API versioning, reference links).
+- **Example resource** — `apps/notes` shows models, selectors, services, `BaseREST`, filters, factory and tests end
+  to end. It is meant to be deleted: `docs/example-notes.md`.
+- **Documentation** — [`docs/new-project.md`](docs/new-project.md) (copier), [`docs/adding-a-new-app.md`](docs/adding-a-new-app.md),
+  [`docs/api-conventions.md`](docs/api-conventions.md), [`docs/example-notes.md`](docs/example-notes.md),
+  [`docs/extending-the-template.md`](docs/extending-the-template.md), [`docs/upgrading-to-django-6.md`](docs/upgrading-to-django-6.md),
+  deploy guides, and recipes for [Stripe webhooks](docs/recipe-stripe-webhooks.md) and [Channels](docs/recipe-channels.md).
 
 ## Quick start
 
+Prerequisites: [uv](https://docs.astral.sh/uv/), PostgreSQL 15+ running locally (peer auth as your user).
+
 ```bash
-git clone <this-repo> myproject && cd myproject
-cp .env.example .env          # then edit .env — see the file for what each var does
-make install                  # uv sync --frozen
-createdb django_template_dev  # local Postgres, DATABASE_URL defaults to postgres:///django_template_dev
-# apply the schema yourself with manage.py (no make target by design)
-make run                      # http://localhost:8000
+uvx copier copy --trust /path/to/django-template ~/code/work/myproject   # stamp (see docs/new-project.md)
+cd ~/code/work/myproject
+cp .env.example .env && chmod 600 .env     # then edit; every variable is documented in the file
+make install                               # uv sync --frozen
+createdb myproject_dev                     # DATABASE_URL defaults to postgres:///<slug_with_underscores>_dev
+# apply the schema yourself with manage.py (no make target by design; agents and CI never do it)
+make run                                   # http://localhost:8000  (docs: /api/docs/)
+make ci                                    # lint, typecheck, checks, schema, tests + 85% coverage gate
 ```
+
+Working on the template itself: clone it, skip the first two lines, and use `django_template_dev` as the database.
 
 ## Project structure
 
@@ -69,6 +79,7 @@ make run                      # http://localhost:8000
 │   │   ├── urls.py                 # /api/schema/, /api/docs/, mounts each API version
 │   │   ├── v1/urls.py              # the router: register new viewsets here
 │   │   └── tests/                  # urls.py is a throwaway URLconf over Media used by the tests
+│   ├── notes/                     # example resource (selectors, services, BaseREST); delete per docs/example-notes.md
 │   ├── health/                    # /healthz (liveness) and /readyz (db, cache, migrations; 503 on failure)
 │   └── media/                     # uploads
 │       ├── models.py                # Media, Image
@@ -90,6 +101,7 @@ make run                      # http://localhost:8000
 ├── uv.lock  .python-version        # locked deps, Python 3.13
 ├── .github/                        # workflows/ci.yml, dependabot.yml
 ├── .pre-commit-config.yaml  .gitleaks.toml  .gitignore  .env.example
+├── copier.yml  .copier/            # stamping a new project (docs/new-project.md)
 ├── Makefile  manage.py
 └── README.md
 ```
@@ -133,27 +145,7 @@ Local database: `createdb django_template_dev`, then apply the schema yourself w
 
 ## API conventions
 
-- **URLs** — `/api/v1/...` through `include`; a breaking change is a new `apps/api/v2/` package.
-- **Addressing** — rows are fetched by `public_id` (a UUID). The integer pk never leaves the database;
-  a malformed or unknown id is the same `404`.
-- **Permissions** — `IsAuthenticated` by default; opt out per view with `permission_classes = [AllowAny]`.
-- **Errors** — every error uses one envelope (`apps/core/exceptions.py`):
-
-  ```json
-  {"error": {"code": "validation_error", "message": "Invalid input.",
-             "fields": {"email": ["Enter a valid email address."]}, "request_id": "..."}}
-  ```
-
-  `fields` only appears for validation errors. `NotFound` is 404, `Forbidden` 403, `Conflict` 409,
-  `BusinessRuleError` 422; services raise these. Unhandled exceptions are a plain 500 with no internals,
-  and Sentry captures them.
-- **Lists** — `?page=&page_size=` (max 100), `?search=`, `?ordering=` (limited to `ordering_fields`) and
-  the viewset's `filterset_class`.
-- **OpenAPI** — `/api/schema/` and Swagger UI at `/api/docs/`: open while `DEBUG` is on, staff only
-  otherwise. CI-style check: `uv run python manage.py spectacular --validate --fail-on-warn --file $TMPDIR/schema.yml`.
-  The shipped schema has no paths until you register viewsets; the `ErrorEnvelope` component is always present.
-  drf-spectacular 0.30.0 is the newest release, its classifiers stop at Django 6.0, and it works on 6.1
-  (schema generation, validation and the test suite pass); see `docs/extending-the-template.md`.
+URLs, `public_id` addressing, permissions, the error envelope, list parameters and OpenAPI: [`docs/api-conventions.md`](docs/api-conventions.md).
 
 ## Adding a new app
 

@@ -30,6 +30,12 @@ def rewrite(path: Path, transform) -> None:
         path.write_text(new)
 
 
+def strip_notes_from_readme(text: str) -> str:
+    text = re.sub(r"- \*\*Example resource\*\*.*?\n(?=- )", "", text, flags=re.S)
+    text = re.sub(r"[^\n]*# example resource \(selectors[^\n]*\n", "", text)
+    return text.replace("[`docs/example-notes.md`](docs/example-notes.md),\n  ", "")
+
+
 def drop_notes(root: Path) -> None:
     import shutil
 
@@ -42,7 +48,7 @@ def drop_notes(root: Path) -> None:
         ),
     )
     (root / "docs" / "example-notes.md").unlink(missing_ok=True)
-    rewrite(root / "README.md", lambda t: re.sub(r"[^\n]*example-notes\.md[^\n]*\n", "", t))
+    rewrite(root / "README.md", strip_notes_from_readme)
 
 
 def main() -> None:
