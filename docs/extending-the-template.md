@@ -29,10 +29,12 @@ Current template uses Django's built-in `auth.User` + `Account` profile
 # apps/accounts/models.py
 from django.contrib.auth.models import AbstractUser
 
+
 class User(AbstractUser):
     uid = models.CharField(default=make_object_id, db_index=True, max_length=32)
     display_name = models.CharField(max_length=32, unique=True, null=True)
     ...
+
 
 # config/settings/base.py
 AUTH_USER_MODEL = "accounts.User"
@@ -107,7 +109,7 @@ app.autodiscover_tasks()
 ## Storage & Files
 
 ### S3 / Cloud Storage
-Uncomment `django-storages[s3]` in `requirements.txt` and set these in
+Add `django-storages[s3]` with `uv add` and set these in
 `production.py`:
 
 ```python
@@ -141,7 +143,7 @@ AVATAR_VALIDATOR = FileMediaValidator(
 ### GitHub Actions
 A starter workflow lives at `.github/workflows/ci.yml`. It runs:
 
-1. Lint (flake8 + isort + black)
+1. Lint (ruff check + ruff format --check)
 2. Check (makemigrations --check --dry-run)
 3. Test (pytest with Postgres service)
 
@@ -233,7 +235,7 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {
 ## Django-specific
 
 ### Debug Toolbar
-Already in `requirements-dev.txt`; wired in `development.py`:
+Not in the M1 dev group; wired in `development.py`:
 
 ```python
 if "debug_toolbar" not in INSTALLED_APPS:  # guard against double-add
@@ -283,10 +285,12 @@ For complex business logic that doesn't belong in views, forms, or models:
 # apps/articles/services.py
 from dataclasses import dataclass
 
+
 @dataclass
 class PublishArticleInput:
     article_id: str
     user_id: int
+
 
 class ArticleService:
     @staticmethod
@@ -313,6 +317,7 @@ Wire in `apps.py`:
 ```python
 class AccountsConfig(AppConfig):
     ...
+
     def ready(self):
         import apps.accounts.signals  # noqa
 ```

@@ -31,8 +31,7 @@ LOCAL_APPS = [
     "apps.accounts",
     "apps.api",
     "apps.media",
-    "apps.theme",
-    "apps.articles",     # <-- add
+    "apps.articles",  # <-- add
 ]
 ```
 
@@ -99,16 +98,18 @@ class ArticleSerializer(BaseModelSerializer):
     class Meta(BaseModelSerializer.Meta):
         model = Article
         fields = BaseModelSerializer.Meta.fields + [
-            "title", "body", "published_at",
+            "title",
+            "body",
+            "published_at",
         ]
 
 
 class ArticleListSerializer(BaseModelSerializer):
     """Lighter version for list views."""
+
     class Meta(BaseModelSerializer.Meta):
         model = Article
         fields = ["uid", "title", "created_on"]
-
 ```
 
 **Why `BaseModelSerializer`?**
@@ -130,7 +131,7 @@ class ArticleAPI(BaseREST):
     serializer_class = ArticleSerializer
     list_serializer_class = ArticleListSerializer  # optional, lighter for list()
     REQUIRES_AUTH = True
-    owner_field = "actor"          # auto-stamps request.user on create
+    owner_field = "actor"  # auto-stamps request.user on create
     search_fields = ["title", "body"]
     ordering_fields = ["created_on", "updated_on", "title"]
     ordering = ["-created_on"]

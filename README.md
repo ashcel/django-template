@@ -23,25 +23,9 @@ are mostly boilerplate-free, and a media app with upload validation.
 - **Media app** — `apps/media` models file uploads with type-aware size/
   content-type validation (`apps/media/validators.py`), EXIF-safe image
   saving (`config.models.CustomImageField`), and cached image dimensions.
-- **Tailwind theming** — `apps/theme` is wired up as the `django-tailwind`
-  app (`TAILWIND_APP_NAME = "theme"` in settings). Its `static/`,
-  `static_src/` and `templates/` directories are present but empty in this
-  snapshot — run `make tailwind-install` to have django-tailwind populate
-  them.
-- **Docker** — a multi-stage production image
-  (`docker/Dockerfile.prod`, non-root user, `gunicorn` entrypoint) plus a
-  root `compose.yaml` that runs it alongside Postgres and Redis.
-- **Dev Container** — `.devcontainer/` (its own `Dockerfile` +
-  `docker-compose.yml` + `devcontainer.json`) opens the repo in VS Code with
-  Postgres/Redis sidecars and the Python/Black/isort/flake8 extensions
-  preconfigured.
-- **Git hooks** — `bin/pre-commit.sh` (black/isort/flake8 on staged files)
-  and `bin/pre-push.sh` (`manage.py check`, a migrations-drift check, the
-  test suite), installed with `bin/install-hooks.sh`.
-- **Lint/format tooling wired through `make`** — `make lint` (flake8,
-  config in `.flake8`) and `make format` / `make format-check` (isort +
-  black, config in `pyproject.toml`) — the same commands the git hooks and
-  CI would run.
+- **Tooling** — uv (`pyproject.toml` + `uv.lock`, Python 3.13), ruff
+  (lint + format), mypy with django-stubs, pytest, and a `pre-commit`
+  config. `make help` lists the entry points.
 - **Documentation** — `docs/adding-a-new-app.md` (step-by-step, 10 steps
   from scaffold to test) and `docs/extending-the-template.md` (auth,
   async, storage, CI/CD, API versioning, reference links) cover everything
@@ -52,9 +36,8 @@ are mostly boilerplate-free, and a media app with upload validation.
 ```bash
 git clone <this-repo> myproject && cd myproject
 cp .env.example .env          # then edit .env — see the file for what each var does
-make install                  # pip install -r requirements-dev.txt
-make migrate
-make superuser
+make install                  # uv sync --frozen
+# apply the schema yourself with manage.py (no make target by design)
 make run                      # http://localhost:8000
 ```
 
@@ -88,18 +71,10 @@ make run                      # http://localhost:8000
 │   ├── media/                     # uploads
 │   │   ├── models.py                # Media, Image
 │   │   └── validators.py            # FileMediaValidator (type + size limits)
-│   └── theme/                     # django-tailwind app (see Features above)
-│       ├── static/css/              # empty placeholder (populated by `make tailwind-install`)
-│       ├── static_src/src/          # empty placeholder
-│       └── templates/theme/         # empty placeholder
-├── bin/
-│   ├── install-hooks.sh            # symlinks the two scripts below into .git/hooks
-│   ├── pre-commit.sh                # black --check / isort --check / flake8 on staged .py files
-│   └── pre-push.sh                  # manage.py check + makemigrations --check --dry-run + tests
 ├── config/
 │   ├── settings/
 │   │   ├── base.py                 # shared settings, every os.environ read lives here (mostly)
-│   │   ├── development.py          # SQLite, console email, django_browser_reload
+│   │   ├── development.py          # SQLite, console email
 │   │   ├── production.py           # Postgres, S3 storage, Sentry — all from the environment
 │   │   └── __init__.py             # picks development vs. production via DJANGO_ENV
 │   ├── models.py                   # BaseModel, BaseSharedFieldsModel, CustomImageField
@@ -108,18 +83,11 @@ make run                      # http://localhost:8000
 │   ├── middleware.py               # RequestLogMiddleware
 │   ├── urls.py                     # mounts admin/ and api/
 │   ├── asgi.py / wsgi.py
-├── docker/
-│   └── Dockerfile.prod             # multi-stage production image (built by compose.yaml)
-├── .devcontainer/
-│   ├── devcontainer.json
-│   ├── docker-compose.yml          # app + db + redis, used only for the dev container
-│   └── Dockerfile
-├── compose.yaml                    # docker compose: db (postgres) + redis + app
-├── .flake8                         # flake8 config used by `make lint`
-├── pyproject.toml                  # black / isort / pytest / coverage config
-├── requirements.txt                # runtime dependencies
-├── requirements-dev.txt            # + testing/lint/dev tooling (-r requirements.txt)
-├── .dockerignore / .gitignore
+├── pyproject.toml                  # deps, ruff, mypy, pytest, coverage config
+├── uv.lock  .python-version        # locked deps, Python 3.13
+├── .pre-commit-config.yaml
+├── .gitignore
+├── Makefile
 ├── manage.py
 ├── conftest.py                     # pytest fixtures: api_client, user, auth_client
 ├── .env.example
@@ -288,6 +256,7 @@ are built, using the real base classes in this template.
    # apps/articles/apps.py
    from django.apps import AppConfig
 
+
    class ArticlesConfig(AppConfig):
        default_auto_field = "django.db.models.BigAutoField"
        name = "apps.articles"
@@ -301,7 +270,6 @@ are built, using the real base classes in this template.
        "apps.accounts",
        "apps.api",
        "apps.media",
-       "apps.theme",
        "apps.articles",
    ]
    ```
@@ -313,6 +281,7 @@ are built, using the real base classes in this template.
    # apps/articles/models.py
    from django.db import models
    from config.models import BaseModel
+
 
    class Article(BaseModel):
        title = models.CharField(max_length=150)
@@ -331,6 +300,7 @@ are built, using the real base classes in this template.
    from apps.api.v1.serializers.base import BaseModelSerializer
    from apps.articles.models import Article
 
+
    class ArticleSerializer(BaseModelSerializer):
        class Meta(BaseModelSerializer.Meta):
            model = Article
@@ -346,11 +316,12 @@ are built, using the real base classes in this template.
    from apps.articles.models import Article
    from apps.api.v1.serializers.article import ArticleSerializer
 
+
    class ArticleAPI(BaseREST):
        model = Article
        serializer_class = ArticleSerializer
        REQUIRES_AUTH = True
-       owner_field = "actor"          # stamped onto request.user on create
+       owner_field = "actor"  # stamped onto request.user on create
        search_fields = ["title"]
 
        def get_queryset(self):
@@ -383,75 +354,19 @@ are built, using the real base classes in this template.
    make migrate
    ```
 
-## Docker / devcontainer usage
-
-**Docker Compose** (`compose.yaml`, repo root) brings up three services:
-`db` (`postgres:16-alpine`), `redis` (`redis:7-alpine`), and `app` — built
-from `docker/Dockerfile.prod`, a multi-stage image that runs
-`collectstatic` at build time and serves the app with `gunicorn` as a
-non-root user. `app` reads its environment from `.env` plus a few
-compose-supplied overrides (`DJANGO_SETTINGS_MODULE=config.settings.production`,
-`DB_HOST=db`, `REDIS_URL=redis://redis:6379/0`), and waits on `db`/`redis`
-healthchecks before starting.
-
-```bash
-cp .env.example .env   # POSTGRES_DB/POSTGRES_USER/POSTGRES_PASSWORD default to "app"
-make docker-build
-make docker-up          # app on http://localhost:8000
-make docker-down
-```
-
-**Dev Container** (`.devcontainer/`) is a separate stack for local VS Code
-development — its own `docker-compose.yml` (app + db + redis, workspace
-mounted at `/workspace`) and `Dockerfile` (based on
-`mcr.microsoft.com/devcontainers/python:0-3.11`). Opening the repo in VS
-Code with the Dev Containers extension runs
-`pip install -r requirements.txt -r requirements-dev.txt`
-(`postCreateCommand` in `devcontainer.json`) and forwards ports 8000, 5432
-and 6379. From there, `make migrate`, `make run`, `make test`, etc. all work
-exactly as they would on the host.
-
-**Git hooks** — run once per clone to wire up local checks:
-
-```bash
-./bin/install-hooks.sh
-```
-
-This symlinks `bin/pre-commit.sh` (black/isort/flake8 against staged `.py`
-files) and `bin/pre-push.sh` (`manage.py check`, a
-`makemigrations --check --dry-run` drift check, then the test suite) into
-`.git/hooks/`.
-
 ## Make target reference
 
-| Target             | Does |
-|---------------------|------|
-| `help` (default)    | List all targets with their description |
-| `install`           | `pip install -r requirements-dev.txt` |
-| `install-prod`      | `pip install -r requirements.txt` |
-| `migrate`           | Apply database migrations |
-| `makemigrations`    | Create new migrations from model changes |
-| `superuser`         | `manage.py createsuperuser` |
-| `run`               | `manage.py runserver` with development settings |
-| `shell`             | `manage.py shell` |
-| `test`              | Run the test suite with `pytest` |
-| `test-cov`          | `pytest` with a coverage report |
-| `lint`               | `flake8` over `apps` and `config` |
-| `format`             | `isort` + `black` over `apps` and `config` |
-| `format-check`      | Same as `format`, but check-only (CI-friendly) |
-| `check`             | `manage.py check` |
-| `collectstatic`     | `manage.py collectstatic --noinput` |
-| `tailwind-install`  | `manage.py tailwind install` |
-| `tailwind-start`    | `manage.py tailwind start` (watcher) |
-| `tailwind-build`    | `manage.py tailwind build` (minified, for production) |
-| `clean`             | Remove `*.pyc`, `__pycache__`, coverage artifacts |
-| `docker-build`      | Build the `compose.yaml` images (`docker/Dockerfile.prod`) |
-| `docker-up`         | Start db + redis + app (detached) |
-| `docker-down`       | Stop the docker compose stack |
+| Target      | Does |
+|-------------|------|
+| `help` (default) | List all targets with their description |
+| `install`   | `uv sync --frozen` |
+| `run`       | `manage.py runserver` |
+| `test`      | `pytest` |
+| `lint`      | `ruff check` + `ruff format --check` |
+| `fmt`       | `ruff check --fix` + `ruff format` |
+| `typecheck` | `mypy .` |
+| `check`     | `manage.py check` |
+| `ci`        | install, lint, typecheck, check, test |
 
-Override `PYTHON` or `DJANGO_SETTINGS_MODULE` inline if needed, e.g.:
-
-```bash
-make run PYTHON=python3.12
-DJANGO_SETTINGS_MODULE=config.settings.production make check
-```
+Schema changes are applied by hand with `manage.py`; there is deliberately no
+make target for it. Git hooks: `uv run pre-commit install`.
