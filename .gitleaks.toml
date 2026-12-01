@@ -1,0 +1,9 @@
+title = "django-template gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Truncated example JWT header used as a placeholder in the docs"
+regexTarget = "match"
+regexes = ['''eyJhbGciOiJIUzI1NiIs\.\.\.''']

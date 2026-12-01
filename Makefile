@@ -5,7 +5,7 @@ RUN := $(UV) run
 MANAGE := $(RUN) python manage.py
 
 .DEFAULT_GOAL := help
-.PHONY: help install run test lint fmt typecheck check schema deploy ci
+.PHONY: help install run test cov lint fmt typecheck check schema deploy ci
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*##' $(MAKEFILE_LIST) | sort | \
@@ -19,6 +19,9 @@ run: ## Run the dev server
 
 test: ## Run the test suite
 	$(RUN) pytest
+
+cov: ## Tests in parallel with the 85% branch-coverage gate
+	$(RUN) pytest -n auto --cov --cov-branch --cov-fail-under=85
 
 lint: ## Ruff lint + format check (no changes written)
 	$(RUN) ruff check .
@@ -41,4 +44,4 @@ schema: ## Migration drift check + OpenAPI schema validation (fails on any warni
 deploy: ## Build and restart the systemd service from the current branch (refuses while the DB is behind)
 	./deploy/deploy.sh
 
-ci: install lint typecheck check schema test ## Everything CI runs, in order
+ci: install lint typecheck check schema cov ## Everything CI runs, in order
