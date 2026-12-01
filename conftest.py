@@ -5,6 +5,7 @@ these without an import.
 """
 
 import pytest
+from django.core.cache import cache
 from django.db.models import FETCH_RAISE, query
 from rest_framework.test import APIClient
 
@@ -27,6 +28,12 @@ def fetch_raise(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch)
     if request.node.get_closest_marker("lazy_fetch"):
         return
     monkeypatch.setattr(query, "DEFAULT_FETCH_MODE", FETCH_RAISE)
+
+
+@pytest.fixture(autouse=True)
+def clear_cache() -> None:
+    """Throttle counters and the last-seen guard live in the cache; start every test clean."""
+    cache.clear()
 
 
 @pytest.fixture

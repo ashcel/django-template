@@ -5,6 +5,7 @@ from .components.cache import cache_from_url
 from .components.database import postgres_from_url
 from .components.env import env
 from .components.logging import configure as configure_logging
+from .components.rest import REST_FRAMEWORK as _BASE_REST
 from .components.tasks import IMMEDIATE
 
 DEBUG = False
@@ -20,3 +21,10 @@ TASKS = IMMEDIATE
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
 LOGGING = configure_logging(json_logs=False, level=env.str("LOG_LEVEL", default="WARNING"))
+
+# Throttles stay wired but far above anything a test sends; throttle tests lower a scope on purpose.
+REST_FRAMEWORK = {
+    **_BASE_REST,
+    "DEFAULT_THROTTLE_RATES": dict.fromkeys(_BASE_REST["DEFAULT_THROTTLE_RATES"], "100000/min"),
+}
+OTP_RESEND_COOLDOWN_SECONDS = 0

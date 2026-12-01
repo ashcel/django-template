@@ -82,6 +82,9 @@ ASGI_APPLICATION = "config.asgi.application"
 
 SITE_URL = env.str("SITE_URL", default="http://localhost:8000")
 OTP_EXPIRY_MINUTES = env.int("OTP_EXPIRY_MINUTES", default=15)
+OTP_MAX_ATTEMPTS = env.int("OTP_MAX_ATTEMPTS", default=5)
+OTP_RESEND_COOLDOWN_SECONDS = env.int("OTP_RESEND_COOLDOWN_SECONDS", default=60)
+ALLOW_UNVERIFIED_LOGIN = env.bool("ALLOW_UNVERIFIED_LOGIN", default=False)
 DEFAULT_FROM_EMAIL = env.str("DEFAULT_FROM_EMAIL", default="noreply@example.com")
 
 # Password validation

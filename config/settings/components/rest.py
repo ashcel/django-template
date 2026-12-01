@@ -2,6 +2,8 @@
 
 from typing import Any
 
+from .env import env
+
 REST_FRAMEWORK: dict[str, Any] = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "apps.api.authentication.JWTAuthentication",
@@ -16,6 +18,22 @@ REST_FRAMEWORK: dict[str, Any] = {
         "rest_framework.filters.SearchFilter",
         "rest_framework.filters.OrderingFilter",
     ),
+    "DEFAULT_THROTTLE_CLASSES": (
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+        "rest_framework.throttling.ScopedRateThrottle",
+    ),
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": env.str("THROTTLE_ANON", default="60/min"),
+        "user": env.str("THROTTLE_USER", default="600/min"),
+        # Scoped: a view opts in with ``throttle_scope = "auth_login"`` etc.
+        "auth_login": env.str("THROTTLE_AUTH_LOGIN", default="5/min"),
+        "auth_otp": env.str("THROTTLE_AUTH_OTP", default="5/min"),
+        "auth_reset": env.str("THROTTLE_AUTH_RESET", default="5/min"),
+    },
+    # Number of reverse proxies in front of gunicorn (Caddy = 1). 0 trusts only REMOTE_ADDR, so a client
+    # cannot dodge throttles by sending its own X-Forwarded-For.
+    "NUM_PROXIES": env.int("NUM_PROXIES", default=0),
     "EXCEPTION_HANDLER": "apps.core.exceptions.handler",
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
