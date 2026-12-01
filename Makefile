@@ -5,7 +5,7 @@ RUN := $(UV) run
 MANAGE := $(RUN) python manage.py
 
 .DEFAULT_GOAL := help
-.PHONY: help install run test lint fmt typecheck check ci
+.PHONY: help install run test lint fmt typecheck check schema ci
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*##' $(MAKEFILE_LIST) | sort | \
@@ -34,4 +34,8 @@ typecheck: ## Run mypy with the django-stubs plugin
 check: ## Run Django's system check framework
 	$(MANAGE) check
 
-ci: install lint typecheck check test ## Everything CI runs, in order
+schema: ## Migration drift check + OpenAPI schema validation (fails on any warning)
+	$(MANAGE) makemigrations --check --dry-run
+	$(MANAGE) spectacular --validate --fail-on-warn --file $${TMPDIR:-/tmp}/django-template-schema.yml
+
+ci: install lint typecheck check schema test ## Everything CI runs, in order

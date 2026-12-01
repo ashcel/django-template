@@ -6,17 +6,18 @@ Shared rules: `~/code/CONVENTIONS.md` (no Docker, no push to main, no applied mi
 Reusable Django + DRF project template: split settings, JWT/OTP account system, base model/serializer/viewset classes, media upload app.
 
 ## Stack & versions
-- Python 3.13 (`.python-version`; `requires-python >=3.12`), Django 6.1.x, DRF 3.18, SimpleJWT 5.5.1, django-filter, django-cors-headers; managed with uv (`pyproject.toml` + `uv.lock`, venv in `.venv`)
+- Python 3.13 (`.python-version`; `requires-python >=3.12`), Django 6.1.x, DRF 3.18, SimpleJWT 5.5.1, drf-spectacular 0.30 (works on 6.1, classifiers stop at 6.0), django-filter, django-cors-headers; managed with uv (`pyproject.toml` + `uv.lock`, venv in `.venv`)
 - Pillow, whitenoise, gunicorn
 - Config: django-environ; PostgreSQL 16 (psycopg 3, native pool) everywhere via `DATABASE_URL` (local default `postgres:///django_template_dev`, peer auth); `CACHE_URL`; `MAILER_URL` → Django 6 `MAILERS`; built-in `django.tasks` and CSP; structlog + django-structlog; sentry-sdk 3 (inert without `SENTRY_DSN`)
 - Tests: pytest + pytest-django + factory-boy; lint/format: ruff (line length 120); types: mypy + django-stubs
 
 ## Layout
-- `config/` — `settings/{base,local,test,production}.py` + `settings/components/` (env, database, cache, mail, tasks, security, logging, sentry), `urls.py`, `models.py` (`BaseModel`, `CustomImageField`), `exceptions.py`
-- `apps/accounts/` — Account model, OTP logic, tasks
-- `apps/api/` — `base_api.py`, `base_rest.py` (BaseREST/ReadOnlyREST/FormBasedREST), `authentication.py`, `permissions.py`; `v1/{apis,serializers,urls.py}`
+- `config/` — `settings/{base,local,test,production}.py` + `settings/components/` (env, database, cache, mail, rest, tasks, security, logging, sentry), `urls.py`
+- `apps/core/` — no tables: `models.py` (`TimeStampedModel`, `PublicIdModel`, `BaseModel`, `OwnedModel`), `exceptions.py` (domain errors + DRF handler = the error envelope), `serializers.py` (`PublicIdRelatedField`, `BaseModelSerializer`), `redaction.py`
+- `apps/accounts/` — custom email-login `User` (`AUTH_USER_MODEL`), `services.py` (`touch_last_seen`); OTP/auth flows arrive in M4
+- `apps/api/` — `base_rest.py` (BaseREST/ReadOnlyREST, lookup by `public_id`), `authentication.py`, `permissions.py`, `filters.py`, `pagination.py`, `schema.py` (spectacular extensions), `urls.py` (`/api/schema/`, `/api/docs/`), `v1/urls.py`; `tests/urls.py` is a throwaway URLconf over `Media`
 - `apps/media/` — upload models + validators
-- `conftest.py` (root) — shared fixtures: `api_client`, `user`, `auth_client`, `fetch_raise` (opt-in FETCH_RAISE)
+- `conftest.py` (root) — shared fixtures: `api_client`, `user`, `auth_client`, autouse `fetch_raise` (FETCH_RAISE; opt out with `@pytest.mark.lazy_fetch`); users come from `apps.accounts.tests.factories.UserFactory`
 - `tests/` — project-level tests (`test_settings.py`: settings contract, run in subprocesses)
 - `docs/` — adding-a-new-app, extending-the-template; design docs in `docs/design/` (SPEC.md, OVERRIDES.md — OVERRIDES wins)
 
@@ -35,15 +36,19 @@ Reusable Django + DRF project template: split settings, JWT/OTP account system, 
 - Production requires `SECRET_KEY`, `ALLOWED_HOSTS`, `DATABASE_URL` (no defaults). `tests/test_settings.py` runs settings in subprocesses with `ENV_FILE=/dev/null` so a developer `.env` cannot leak in.
 - `check --deploy --fail-level WARNING` needs a `SECRET_KEY` of 50+ chars (`SECRET_KEY=x` trips security.W009).
 - Tests need the local Postgres (`DATABASE_URL`, default `postgres:///django_template_dev`); pytest creates/drops its own `test_*` database.
-- `fetch_raise` is opt-in until M3 removes the legacy lazy `request.user.account` load.
+- Tests run in FETCH_RAISE: serializers/selectors must `select_related`/`prefetch_related` what they read, or the test raises `FieldFetchBlocked`.
+- Error envelope `{"error": {code, message, fields?, request_id}}`; services raise `apps.core.exceptions.*`, never build error responses by hand. `DEFAULT_PERMISSION_CLASSES` is `IsAuthenticated`; public views opt out with `AllowAny`.
+- `makemigrations --check` must be clean. This is a template, so M3 regenerated the initial migrations (never applied anywhere); once a project applies them, add migrations normally.
+- mypy: `apps.core|accounts|api` and `config` require typed defs (tests exempt); only `apps.media.*` keeps `ignore_errors` until its rewrite (SPEC M8b). DRF/Django generics are stub-only, so don't subscript them at runtime (`ModelSerializer[X]` crashes).
+- `.gitignore` anchors `/media/` (the runtime upload dir); an unanchored `media/` once hid `apps/media` from git and ruff.
 - sentry-sdk 3 has no `[django]` extra and no `send_default_pii`; django-environ ships no type stubs (`environ.*` is in the mypy missing-imports list).
 - pytest uses `--reuse-db`; after model changes, pass `--create-db` if tests see a stale schema.
 - Applying DB migrations needs Dee's explicit confirmation (no make target for it); `makemigrations` is fine.
 - Docker is banned to RUN on this server; production Docker artifacts arrive in a later milestone (see OVERRIDES.md) and are validated statically only.
 - Optional S3 (django-storages) and Sentry deps are not installed; prod settings activate them only when env vars are set.
 - Hooks: `uv run pre-commit install` (ruff + mypy + file hygiene).
-- Migrations dirs are excluded from ruff; `apps.api`, `apps.media`, `config.forms|models` have mypy `ignore_errors` and some ruff per-file ignores because M3 rewrites them. `config/settings/*.py` keep F403/F405 (star imports of `base` are the layout).
+- Migrations dirs are excluded from ruff. `config/settings/*.py` keep F403/F405 (star imports of `base` are the layout).
 
 ## Verification checklist
-1. `make check` 2. `make test` 3. `make lint` and `make typecheck` 4. `makemigrations --check --dry-run` shows no drift (or a new migration file is generated, not applied).
+1. `make check` 2. `make test` 3. `make lint` and `make typecheck` 4. `makemigrations --check --dry-run` shows no drift (or a new migration file is generated, not applied). 4b. `uv run python manage.py spectacular --validate --fail-on-warn --file $TMPDIR/schema.yml` passes.
 5. Prod settings: `DJANGO_SETTINGS_MODULE=config.settings.production SECRET_KEY=<50+ chars> ALLOWED_HOSTS=example.com DATABASE_URL=postgres://u:p@localhost/db CSRF_TRUSTED_ORIGINS=https://example.com uv run python manage.py check --deploy --fail-level WARNING`

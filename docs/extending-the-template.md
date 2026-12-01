@@ -15,32 +15,18 @@ pip install django-allauth
 ```
 
 Configuration goes in `config/settings/base.py` under `THIRD_PARTY_APPS` and
-`AUTHENTICATION_BACKENDS`. The existing `Account` model has a `setup_complete`
-flag that gates access — tie social login to set it `True` after first sync.
+`AUTHENTICATION_BACKENDS`. Tie a successful social login to `User.email_verified_at` so
+`IsEmailVerified` keeps working.
 
 **Docs:** https://docs.allauth.org/
 
 ### Custom User Model
-Current template uses Django's built-in `auth.User` + `Account` profile
-(OneToOne). For projects that need a single table, switch to
-`AbstractUser` before the first migration:
+The template ships one: `apps.accounts.User` (`AUTH_USER_MODEL`), email login, no `username`. Add profile
+fields to it directly. Roles are Django `Group`s plus permissions (`apps.api.permissions.HasModelPerm`).
+Changing `AUTH_USER_MODEL` after the first applied migration is painful, so settle the fields before you
+apply anything.
 
-```python
-# apps/accounts/models.py
-from django.contrib.auth.models import AbstractUser
-
-
-class User(AbstractUser):
-    uid = models.CharField(default=make_object_id, db_index=True, max_length=32)
-    display_name = models.CharField(max_length=32, unique=True, null=True)
-    ...
-
-
-# config/settings/base.py
-AUTH_USER_MODEL = "accounts.User"
-```
-
-**Docs:** https://docs.djangoproject.com/en/5.2/topics/auth/customizing/
+**Docs:** https://docs.djangoproject.com/en/6.1/topics/auth/customizing/
 
 ### API Key auth (third-party / machine-to-machine)
 Add a second authentication class for service accounts:
@@ -277,12 +263,12 @@ class ArticleService:
 # apps/accounts/signals.py
 from django.db.models.signals import post_save
 from django.dispatch import receiver
-from django.contrib.auth.models import User
+from apps.accounts.models import User
 
 @receiver(post_save, sender=User)
-def create_account_profile(sender, instance, created, **kwargs):
+def create_profile(sender, instance, created, **kwargs):
     if created:
-        Account.objects.create(actor=instance, ...)
+        Profile.objects.create(user=instance, ...)
 ```
 
 Wire in `apps.py`:
@@ -301,7 +287,7 @@ class AccountsConfig(AppConfig):
 
 | Topic | URL |
 |-------|-----|
-| Django 5.2 docs | https://docs.djangoproject.com/en/5.2/ |
+| Django 6.1 docs | https://docs.djangoproject.com/en/6.1/ |
 | DRF 3.17 | https://www.django-rest-framework.org/ |
 | SimpleJWT | https://django-rest-framework-simplejwt.readthedocs.io/ |
 | django-filter | https://django-filter.readthedocs.io/ |
@@ -319,4 +305,17 @@ class AccountsConfig(AppConfig):
 | django-allauth | https://docs.allauth.org/ |
 | Whitenoise (static) | https://whitenoise.readthedocs.io/ |
 | Gunicorn | https://docs.gunicorn.org/ |
-| Postgres with Django | https://docs.djangoproject.com/en/5.2/ref/databases/#postgresql-notes |
+| Postgres with Django | https://docs.djangoproject.com/en/6.1/ref/databases/#postgresql-notes |
+
+---
+
+## Dependency compatibility notes
+
+- **drf-spectacular 0.30.0** is the newest release on PyPI (checked 2026-12-01). Its classifiers list
+  Django up to 6.0, not 6.1, so there is no declared support. It was verified at runtime on Django 6.1.3
+  with DRF 3.18.3: `manage.py spectacular --validate --fail-on-warn` passes, `apps/api/tests/
+  test_auth_and_schema.py` generates a warning-free schema from real `BaseREST`/`ReadOnlyREST` viewsets, and
+  Swagger UI renders. Re-run those after each Django or DRF bump. It generates OpenAPI 3.0.3; set
+  `SPECTACULAR_SETTINGS["OAS_VERSION"]` to move to 3.1.
+- **Generic subscripts** such as `ModelSerializer[Foo]` or `GenericViewSet[Foo]` are stub-only, not
+  subscriptable at runtime on these versions, so the template uses the bare classes.

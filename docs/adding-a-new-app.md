@@ -1,7 +1,7 @@
 # Adding a New App — Step by Step
 
 This guide walks through adding a new Django app ("articles") to the template,
-using the existing `accounts` and `api` apps as reference.
+using `apps.core` (base models, serializers, exceptions) and `apps.api` (viewsets, permissions).
 
 ## 1. Scaffold
 
@@ -28,6 +28,7 @@ class ArticlesConfig(AppConfig):
 ```python
 # config/settings/base.py — LOCAL_APPS
 LOCAL_APPS = [
+    "apps.core",
     "apps.accounts",
     "apps.api",
     "apps.media",
@@ -35,39 +36,37 @@ LOCAL_APPS = [
 ]
 ```
 
-## 3. Model — always subclass BaseModel
+## 3. Model: subclass BaseModel
 
 ```python
 # apps/articles/models.py
 from django.db import models
-from config.models import BaseModel
+
+from apps.core.models import BaseModel, OwnedModel
 
 
-class Article(BaseModel):
+class Article(BaseModel, OwnedModel):
     title = models.CharField(max_length=150)
     body = models.TextField()
     published_at = models.DateTimeField(null=True, blank=True)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.title
 ```
 
-`BaseModel` gives you `uid` (public UUID string, `db_index=True`),
-`created_on`/`updated_on` (auto), and an optional `actor` FK to `auth.User`.
-
-For richer models, subclass `BaseSharedFieldsModel` or `SharedFieldsModel`:
-- `BaseSharedFieldsModel` adds `title`, `description` (Markdown rendered field),
-  `description_rendered`, `description_text`
-- `SharedFieldsModel` adds `start_date`/`end_date` + FK to `Category`
-
-Both are in `config/models.py`.
+`BaseModel` is `TimeStampedModel` + `PublicIdModel`: `created_at`/`updated_at` (auto) and a unique
+`public_id` UUID. The integer pk stays the primary key for joins, and the API exposes only `public_id`.
+There is no default `ordering`; order explicitly per query or view (`BaseREST.ordering` does it for lists).
+Add `OwnedModel` only where ownership is real: it adds a nullable `owner` FK to the user model, which
+`BaseREST.owner_field`, `IsOwner` and `SelfOwnedFilter` default to.
 
 ## 4. Migration
 
 ```bash
-python manage.py makemigrations
-python manage.py migrate
+uv run python manage.py makemigrations articles
 ```
+
+Applying the migration is a deliberate manual step; see `AGENTS.md`.
 
 ## 5. Admin
 
@@ -80,28 +79,25 @@ from apps.articles.models import Article
 
 @admin.register(Article)
 class ArticleAdmin(admin.ModelAdmin):
-    list_display = ["uid", "title", "created_on"]
-    readonly_fields = ["uid", "created_on", "updated_on"]
+    list_display = ["public_id", "title", "created_at"]
+    readonly_fields = ["public_id", "created_at", "updated_at"]
+    autocomplete_fields = ["owner"]
 ```
 
-## 6. Serializer — subclass BaseModelSerializer
+## 6. Serializer: subclass BaseModelSerializer
 
 ```python
-# apps/api/v1/serializers/article.py
-from rest_framework import serializers
-
-from apps.api.v1.serializers.base import BaseModelSerializer
+# apps/articles/api/serializers.py
 from apps.articles.models import Article
+from apps.core.serializers import BaseModelSerializer, PublicIdRelatedField
 
 
 class ArticleSerializer(BaseModelSerializer):
+    owner = PublicIdRelatedField(read_only=True)
+
     class Meta(BaseModelSerializer.Meta):
         model = Article
-        fields = BaseModelSerializer.Meta.fields + [
-            "title",
-            "body",
-            "published_at",
-        ]
+        fields = [*BaseModelSerializer.Meta.fields, "title", "body", "published_at", "owner"]
 
 
 class ArticleListSerializer(BaseModelSerializer):
@@ -109,20 +105,22 @@ class ArticleListSerializer(BaseModelSerializer):
 
     class Meta(BaseModelSerializer.Meta):
         model = Article
-        fields = ["uid", "title", "created_on"]
+        fields = ["public_id", "title", "created_at"]
 ```
 
-**Why `BaseModelSerializer`?**
-- Exposes `uid`, `created_on`, `updated_on` read-only automatically
-- `uid` serializes as a plain string, not a full REST Framework hyperlink
-- Consistent output shape across all endpoints
+- `BaseModelSerializer` exposes `public_id`, `created_at`, `updated_at` read-only.
+- `PublicIdRelatedField` shows (and accepts) a relation's `public_id`, never its pk. A malformed value is a
+  validation error, not a 500.
+- Serializers validate shape only. Business rules belong in a `services.py` function that raises
+  `apps.core.exceptions.Conflict`, `BusinessRuleError` and friends.
 
-## 7. Viewset — subclass BaseREST
+## 7. Viewset: subclass BaseREST
 
 ```python
-# apps/api/v1/apis/article.py
+# apps/articles/api/views.py
 from apps.api.base_rest import BaseREST
-from apps.api.v1.serializers.article import ArticleSerializer, ArticleListSerializer
+from apps.api.permissions import IsOwner
+from apps.articles.api.serializers import ArticleListSerializer, ArticleSerializer
 from apps.articles.models import Article
 
 
@@ -130,106 +128,95 @@ class ArticleAPI(BaseREST):
     model = Article
     serializer_class = ArticleSerializer
     list_serializer_class = ArticleListSerializer  # optional, lighter for list()
-    REQUIRES_AUTH = True
-    owner_field = "actor"  # auto-stamps request.user on create
+    owner_field = "owner"  # stamps request.user on create
     search_fields = ["title", "body"]
-    ordering_fields = ["created_on", "updated_on", "title"]
-    ordering = ["-created_on"]
+    ordering_fields = ["created_at", "updated_at", "title"]
+    ordering = ["-created_at"]
+    permission_classes = [*BaseREST.permission_classes, IsOwner]  # IsAuthenticated stays in force
 
     def get_queryset(self):
-        # Only return the user's own articles
-        return super().get_queryset().filter(actor=self.request.user)
+        if getattr(self, "swagger_fake_view", False):  # drf-spectacular has no real user
+            return Article.objects.none()
+        # Always select_related/prefetch_related what the serializer reads: tests run in FETCH_RAISE.
+        return Article.objects.filter(owner=self.request.user).select_related("owner")
 ```
 
-Endpoints produced automatically:
+Endpoints produced by the router:
 
 | Method | Path | Action |
 |--------|------|--------|
 | GET | `/api/v1/articles/` | list (paginated, searchable, orderable) |
-| POST | `/api/v1/articles/` | create (with `actor` auto-filled) |
-| GET | `/api/v1/articles/{uid}/` | retrieve |
-| PUT | `/api/v1/articles/{uid}/` | update (full) |
-| PATCH | `/api/v1/articles/{uid}/` | partial update |
-| DELETE | `/api/v1/articles/{uid}/` | destroy |
+| POST | `/api/v1/articles/` | create (`owner` filled from the caller) |
+| GET | `/api/v1/articles/{public_id}/` | retrieve |
+| PUT | `/api/v1/articles/{public_id}/` | update (full) |
+| PATCH | `/api/v1/articles/{public_id}/` | partial update |
+| DELETE | `/api/v1/articles/{public_id}/` | destroy |
 
-**Need read-only?** Use `ReadOnlyREST` instead — list + retrieve only.
+**Read-only?** Use `ReadOnlyREST`: list and retrieve only, the write routes do not exist.
 
-**Need Django Form validation?** Use `FormBasedREST` and set `form_class`.
-See `apps/api/base_rest.py` for the full signature.
+**Public endpoint?** Set `permission_classes = [AllowAny]`. The default is `IsAuthenticated`.
 
 ## 8. Wire the router
 
 ```python
 # apps/api/v1/urls.py
-from apps.api.v1.apis.article import ArticleAPI
+from apps.articles.api.views import ArticleAPI
 
 router.register("articles", ArticleAPI, basename="article")
 ```
 
-That's it. Every route works immediately:
 ```json
 GET /api/v1/articles/?search=django&ordering=title
-→ {"count": 2, "next": null, "previous": null, "results": [...]}
+-> {"count": 2, "next": null, "previous": null, "results": [...]}
 ```
 
 ## 9. Add filters (optional)
 
 ```python
-# apps/api/v1/filters/article.py
-import django_filters
+# apps/articles/api/filters.py
+from django_filters import rest_framework as filters
 
+from apps.api.filters import BaseOwnerFilterSet
 from apps.articles.models import Article
 
 
-class ArticleFilter(django_filters.FilterSet):
-    published = django_filters.BooleanFilter(field_name="published_at", lookup_expr="isnull", exclude=True)
+class ArticleFilter(BaseOwnerFilterSet):  # adds ?self=true and ?owner=<public_id>
+    published = filters.BooleanFilter(field_name="published_at", lookup_expr="isnull", exclude=True)
 
-    class Meta:
+    class Meta(BaseOwnerFilterSet.Meta):
         model = Article
-        fields = {
-            "published_at": ["exact", "year", "month", "day"],
-        }
+        fields = [*BaseOwnerFilterSet.Meta.fields, "published"]
 ```
 
-Then wire it in the viewset:
-
-```python
-class ArticleAPI(BaseREST):
-    ...
-    filterset_class = ArticleFilter
-```
+Then set `filterset_class = ArticleFilter` on the viewset.
 
 ## 10. Tests
 
+`apps/api/tests/` is the pattern to copy: a throwaway URLconf, selected per test with
+`@pytest.mark.urls(...)`.
+
 ```python
-# apps/api/v1/tests/test_article.py
+# apps/articles/tests/test_api.py
 import pytest
-from rest_framework import status
+
+from apps.articles.models import Article
+
+pytestmark = pytest.mark.django_db
 
 
-@pytest.mark.django_db
-def test_create_article(auth_client):
-    payload = {"title": "Hello", "body": "World"}
-    resp = auth_client.post("/api/v1/articles/", payload)
-    assert resp.status_code == status.HTTP_201_CREATED
-    assert resp.json()["title"] == "Hello"
+def test_create_article(auth_client, user):
+    response = auth_client.post("/api/v1/articles/", {"title": "Hello", "body": "World"})
+
+    assert response.status_code == 201
+    assert Article.objects.get(public_id=response.data["public_id"]).owner_id == user.pk
+
+
+def test_list_does_not_run_per_row_queries(auth_client, django_assert_max_num_queries):
+    with django_assert_max_num_queries(5):
+        auth_client.get("/api/v1/articles/")
 ```
 
-The `conftest.py` in the project root provides `api_client` and `auth_client` fixtures.
-
-## Barrel file pattern
-
-Keep `apis/__init__.py` and `serializers/__init__.py` clean:
-
-```python
-# apps/api/v1/apis/__init__.py
-from apps.api.v1.apis.article import ArticleAPI
-
-__all__ = ["ArticleAPI"]
-```
-
-Then in `urls.py`:
-
-```python
-from apps.api.v1.apis import ArticleAPI
-```
+The root `conftest.py` provides `api_client`, `user`, `auth_client` and the autouse `fetch_raise` fixture
+(lazy relation loads raise `FieldFetchBlocked`; opt out with `@pytest.mark.lazy_fetch`). Build users with
+`apps.accounts.tests.factories.UserFactory`. Keep the schema honest with
+`uv run python manage.py spectacular --validate --fail-on-warn --file $TMPDIR/schema.yml`.
