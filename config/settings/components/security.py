@@ -19,6 +19,8 @@ CSP_POLICY = {
 
 TRANSPORT = {
     "SECURE_SSL_REDIRECT": True,
+    # Probes (container healthcheck, local curl) arrive over plain HTTP and must not be redirected.
+    "SECURE_REDIRECT_EXEMPT": [r"^healthz$", r"^readyz$"],
     "SESSION_COOKIE_SECURE": True,
     "CSRF_COOKIE_SECURE": True,
     "SECURE_HSTS_SECONDS": 31536000,  # 1 year

@@ -187,3 +187,9 @@ def test_no_legacy_settings_selector():
     )
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout.strip().splitlines()[-1]) == {"DEBUG": True}
+
+
+def test_production_does_not_redirect_health_probes():
+    cfg = dump(PROD_ENV, "SECURE_SSL_REDIRECT", "SECURE_REDIRECT_EXEMPT")
+    assert cfg["SECURE_SSL_REDIRECT"] is True
+    assert cfg["SECURE_REDIRECT_EXEMPT"] == [r"^healthz$", r"^readyz$"]
