@@ -11,7 +11,7 @@ most common to advanced.
 Add `django-allauth` or `social-auth-app-django` for Google/GitHub login.
 
 ```bash
-pip install django-allauth
+uv add django-allauth
 ```
 
 Configuration goes in `config/settings/base.py` under `THIRD_PARTY_APPS` and
@@ -50,31 +50,11 @@ per-viewset.
 ## Async / Real-time
 
 ### Channels + WebSocket
-Template already includes ASGI config (`config/asgi.py`). Add channels:
-
-```bash
-pip install channels channels-redis daphne
-```
-
-Add `"daphne"` to the top of `INSTALLED_APPS` (before `django.contrib.admin`),
-then create consumers in your app:
-
-```python
-# apps/chat/consumers.py
-import json
-from channels.generic.websocket import AsyncWebsocketConsumer
-
-
-class ChatConsumer(AsyncWebsocketConsumer):
-    async def connect(self):
-        await self.accept()
-```
-
-**Docs:** https://channels.readthedocs.io/
+See `docs/recipe-channels.md`.
 
 ### Celery / Background Tasks
 ```bash
-pip install celery[redis]
+uv add celery[redis]
 ```
 
 ```python
@@ -154,7 +134,7 @@ and `SENTRY_TRACES_SAMPLE_RATE` in the environment. sentry-sdk 3 dropped options
 
 ### OpenAPI / Swagger docs
 ```bash
-pip install drf-spectacular
+uv add drf-spectacular
 ```
 
 ```python
@@ -186,7 +166,7 @@ Old clients keep hitting `/api/v1/` while new ones use `/api/v2/`.
 
 ### Rate limiting
 ```bash
-pip install django-ratelimit
+uv add django-ratelimit
 ```
 
 ```python
@@ -233,7 +213,7 @@ Throttle counters must be shared across gunicorn workers, so avoid locmem in pro
 
 ### Admin theming
 ```bash
-pip install django-grappelli  # or django-admin-interface / django-jazzmin
+uv add django-grappelli  # or django-admin-interface / django-jazzmin
 ```
 
 ---
@@ -304,7 +284,7 @@ class AccountsConfig(AppConfig):
 | Topic | URL |
 |-------|-----|
 | Django 6.1 docs | https://docs.djangoproject.com/en/6.1/ |
-| DRF 3.17 | https://www.django-rest-framework.org/ |
+| DRF 3.18 | https://www.django-rest-framework.org/ |
 | SimpleJWT | https://django-rest-framework-simplejwt.readthedocs.io/ |
 | django-filter | https://django-filter.readthedocs.io/ |
 | django-tailwind | https://django-tailwind.readthedocs.io/ |
