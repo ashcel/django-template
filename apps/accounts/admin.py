@@ -1,45 +1,22 @@
 from django.contrib import admin
+from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
+from django.contrib.auth.forms import AdminUserCreationForm, UserChangeForm
 
-from apps.accounts.models import (
-    Account,
-    AccountCreationOTP,
-    AccountRole,
-    AccountSocialLink,
-    AccountSocialPlatform,
-    ResetPasswordOTP,
-)
+from apps.accounts.models import User
 
 
-class AccountAdmin(admin.ModelAdmin):
-    autocomplete_fields = ["actor"]
-    search_fields = ["uid", "display_name", "actor__username"]
-    list_display = ["actor", "display_name", "account_role", "created_on"]
-
-
-class RoleAdmin(admin.ModelAdmin):
-    search_fields = ["label", "uid"]
-    list_display = ["id", "label", "public"]
-
-
-class AccountSocialLinkAdmin(admin.ModelAdmin):
-    search_fields = ["handle", "platform__name", "actor__email", "uid"]
-    list_display = ["handle", "platform", "actor"]
-    autocomplete_fields = ["actor", "platform"]
-
-
-class AccountSocialPlatformAdmin(admin.ModelAdmin):
-    search_fields = ["name", "uid"]
-    list_display = ["name", "thumbnail", "url"]
-
-
-class OTPAdmin(admin.ModelAdmin):
-    search_fields = ["otp", "uid", "actor__username"]
-    list_display = ["actor", "otp", "expires_on", "used_on"]
-
-
-admin.site.register(Account, AccountAdmin)
-admin.site.register(AccountRole, RoleAdmin)
-admin.site.register(AccountSocialLink, AccountSocialLinkAdmin)
-admin.site.register(AccountSocialPlatform, AccountSocialPlatformAdmin)
-admin.site.register(AccountCreationOTP, OTPAdmin)
-admin.site.register(ResetPasswordOTP, OTPAdmin)
+@admin.register(User)
+class UserAdmin(DjangoUserAdmin):
+    form = UserChangeForm
+    add_form = AdminUserCreationForm
+    ordering = ["email"]
+    list_display = ["email", "display_name", "is_staff", "is_active", "email_verified_at", "last_seen_at"]
+    search_fields = ["email", "display_name", "public_id"]
+    readonly_fields = ["public_id", "last_login", "date_joined", "last_seen_at"]
+    fieldsets = (
+        (None, {"fields": ("email", "password")}),
+        ("Profile", {"fields": ("display_name", "first_name", "last_name", "public_id")}),
+        ("Status", {"fields": ("email_verified_at", "last_seen_at", "last_login", "date_joined")}),
+        ("Permissions", {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")}),
+    )
+    add_fieldsets = ((None, {"classes": ("wide",), "fields": ("email", "usable_password", "password1", "password2")}),)

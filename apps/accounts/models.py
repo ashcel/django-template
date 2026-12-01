@@ -1,84 +1,56 @@
-from django.contrib.auth.models import User
+from typing import Any, ClassVar, cast
+
+from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
-from django.utils.timezone import now
+from django.db.models.functions import Lower
 
-from config.models import BaseModel, CustomImageField
-
-
-class Account(BaseModel):
-    """Profile attached one-to-one to ``django.contrib.auth.User``.
-
-    The template keeps the stock User model so ``createsuperuser``, admin and
-    simplejwt all work untouched; everything project specific goes here.
-    """
-
-    actor = models.OneToOneField(User, on_delete=models.CASCADE, related_name="account")
-    setup_complete = models.BooleanField(default=False)
-    first_name = models.CharField(max_length=100, null=True, blank=True)
-    last_name = models.CharField(max_length=100, null=True, blank=True)
-    display_name = models.CharField(max_length=32, null=True, blank=True, unique=True)
-    avatar = CustomImageField(upload_to="avatars", null=True, blank=True, max_length=2000)
-    is_verified = models.BooleanField(default=False)
-    bio = models.TextField(max_length=1000, null=True, blank=True)
-    last_activity = models.DateTimeField(auto_now=True)
-    account_role = models.ForeignKey("accounts.AccountRole", null=True, blank=True, on_delete=models.SET_NULL)
-
-    def __str__(self):
-        return f"{self.actor}"
-
-    def get_avatar(self):
-        if not self.avatar:
-            return None
-
-        return self.avatar.url
+from apps.core.models import PublicIdModel
 
 
-class AccountRole(BaseModel):
-    label = models.CharField(max_length=32, unique=True)
-    public = models.BooleanField(default=True)
+class UserManager(BaseUserManager):
+    use_in_migrations = True
 
-    def __str__(self):
-        return self.label
+    def _create_user(self, email: str, password: str | None, **extra: Any) -> "User":
+        if not email:
+            raise ValueError("An email address is required.")
+        user = cast("User", self.model(email=self.normalize_email(email), **extra))
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
 
+    def create_user(self, email: str, password: str | None = None, **extra: Any) -> "User":
+        extra.setdefault("is_staff", False)
+        extra.setdefault("is_superuser", False)
+        return self._create_user(email, password, **extra)
 
-class AccountSocialPlatform(BaseModel):
-    url = models.URLField(null=True, blank=True)
-    name = models.CharField(max_length=150, null=True, blank=True)
-    thumbnail = models.ImageField(upload_to="thumbnails", null=True, blank=True)
-
-    def __str__(self):
-        return self.name or self.uid
-
-
-class AccountSocialLink(BaseModel):
-    actor = models.ForeignKey(User, null=True, on_delete=models.SET_NULL, related_name="social_links")
-    handle = models.CharField(max_length=1100, null=True, blank=True)
-    platform = models.ForeignKey("accounts.AccountSocialPlatform", null=True, on_delete=models.SET_NULL)
-
-    def __str__(self):
-        return f"{self.platform} / {self.handle}"
+    def create_superuser(self, email: str, password: str | None = None, **extra: Any) -> "User":
+        extra.setdefault("is_staff", True)
+        extra.setdefault("is_superuser", True)
+        if not (extra["is_staff"] and extra["is_superuser"]):
+            raise ValueError("A superuser needs is_staff=True and is_superuser=True.")
+        return self._create_user(email, password, **extra)
 
 
-class OTPToken(BaseModel):
-    """One-shot code with an expiry. Subclass it per flow, never reuse one."""
+class User(PublicIdModel, AbstractUser):
+    """Email-login user. Roles are Django ``Group`` + permissions, not a model of ours."""
 
-    otp = models.CharField(max_length=6)
-    used_on = models.DateTimeField(null=True, blank=True)
-    expires_on = models.DateTimeField(null=True, blank=True)
+    username = None  # type: ignore[assignment]
+    email = models.EmailField("email address", unique=True)
+    display_name = models.CharField(max_length=64, blank=True)
+    email_verified_at = models.DateTimeField(null=True, blank=True)
+    last_seen_at = models.DateTimeField(null=True, blank=True)
+
+    USERNAME_FIELD = "email"
+    REQUIRED_FIELDS: ClassVar[list[str]] = []
+
+    objects = UserManager()  # type: ignore[assignment,misc]
 
     class Meta:
-        abstract = True
+        constraints = [models.UniqueConstraint(Lower("email"), name="accounts_user_email_ci_unique")]
 
-    def is_valid(self):
-        if self.expires_on and now() > self.expires_on:
-            return False
+    def __str__(self) -> str:
+        return self.email
 
-        return self.used_on is None
-
-
-class AccountCreationOTP(OTPToken):
-    pass
-
-
-class ResetPasswordOTP(OTPToken):
-    pass
+    @property
+    def is_email_verified(self) -> bool:
+        return self.email_verified_at is not None
