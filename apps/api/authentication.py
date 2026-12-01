@@ -13,7 +13,6 @@ from rest_framework_simplejwt.authentication import JWTAuthentication as SimpleJ
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.accounts.models import User
-from apps.accounts.services import touch_last_seen
 
 
 class JWTAuthentication(SimpleJWTAuthentication):
@@ -24,6 +23,8 @@ class JWTAuthentication(SimpleJWTAuthentication):
         if result is not None:
             user = result[0]
             if isinstance(user, User):
+                from apps.accounts.services import touch_last_seen
+
                 touch_last_seen(user)
         return result
 
