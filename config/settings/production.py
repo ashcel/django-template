@@ -1,9 +1,8 @@
 """Production settings: everything comes from the environment."""
 
-# flake8: noqa
 import os
 
-from .base import *  # noqa: F401,F403
+from .base import *
 
 DEBUG = False
 
@@ -18,7 +17,7 @@ CORS_ALLOWED_ORIGINS = [o for o in os.environ.get("CORS_ALLOWED_ORIGINS", "").sp
 
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.postgresql_psycopg2",
+        "ENGINE": "django.db.backends.postgresql",
         "NAME": os.environ["DB_NAME"],
         "USER": os.environ["DB_USER"],
         "PASSWORD": os.environ["DB_PASSWORD"],
@@ -40,7 +39,7 @@ MIDDLEWARE.insert(
 )
 
 # Hashed filenames + gzip/brotli. Requires `collectstatic` to have run — the
-# production Dockerfile does it at build time.
+# deploy step runs it before restart.
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},

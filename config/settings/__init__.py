@@ -11,14 +11,13 @@ Pointing ``DJANGO_SETTINGS_MODULE`` straight at ``config.settings.production``
 works too and bypasses the detection below.
 """
 
-# flake8: noqa
 import os
 
-from .base import *  # noqa: F401,F403
+from .base import *
 
 DJANGO_ENV = os.environ.get("DJANGO_ENV", "development").strip().lower()
 
 if DJANGO_ENV in ("production", "prod"):
-    from .production import *  # noqa: F401,F403
+    from .production import *
 else:
-    from .development import *  # noqa: F401,F403
+    from .development import *

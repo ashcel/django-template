@@ -17,7 +17,6 @@ env/
 ENV/
 env.bak/
 venv.bak/
-.python-version
 
 # Environment variables (keep example files)
 .env
@@ -32,13 +31,6 @@ db.sqlite3-journal
 staticfiles/
 media/
 
-# Front-end / Tailwind theme build output
-node_modules/
-apps/theme/static_src/node_modules/
-apps/theme/static_src/dist/
-apps/theme/static_src/.cache/
-npm-debug.log*
-
 # Testing / coverage
 .pytest_cache/
 .coverage
@@ -47,8 +39,9 @@ htmlcov/
 coverage.xml
 .tox/
 
-# Type checking
+# Type checking / linting
 .mypy_cache/
+.ruff_cache/
 .dmypy.json
 dmypy.json
 .pytype/
@@ -62,8 +55,3 @@ dmypy.json
 
 # OS
 Thumbs.db
-.venv/
-db.sqlite3
-__pycache__/
-*.pyc
-.env

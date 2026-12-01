@@ -3,7 +3,6 @@
 Environment specific overrides live in ``development.py`` and ``production.py``.
 """
 
-# flake8: noqa
 import os
 from datetime import timedelta
 from pathlib import Path
@@ -43,14 +42,12 @@ THIRD_PARTY_APPS = [
     "rest_framework_simplejwt",
     "rest_framework_simplejwt.token_blacklist",
     "django_filters",
-    "tailwind",
 ]
 
 LOCAL_APPS = [
     "apps.accounts",
     "apps.api",
     "apps.media",
-    "apps.theme",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -154,10 +151,6 @@ SIMPLE_JWT = {
 
 CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOWED_ORIGINS = [o for o in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",") if o]
-
-# Tailwind — value is the app *label* of apps/theme.
-
-TAILWIND_APP_NAME = "theme"
 
 # Email
 
