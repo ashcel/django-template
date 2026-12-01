@@ -1,5 +1,3 @@
-import uuid
-
 import pytest
 from rest_framework import serializers
 
@@ -28,7 +26,7 @@ def test_accepts_a_public_id_and_resolves_the_instance():
     assert probe.validated_data["user"] == user
 
 
-@pytest.mark.parametrize("value", ["not-a-uuid", "123", str(uuid.uuid4())])
+@pytest.mark.parametrize("value", ["not-a-uuid", "123", "6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f"])
 def test_rejects_garbage_and_unknown_ids(value):
     probe = _Probe(data={"user": value})
 

@@ -38,6 +38,7 @@ dev = [
     "ruff>=0.17,<0.18",
     "pre-commit>=4.7,<5",
     "ipython>=9.15",
+    "pytest-xdist>=3.8,<4",
 ]
 
 [tool.uv]
@@ -107,3 +108,11 @@ testpaths = ["apps", "tests"]
 branch = true
 source = ["apps", "config"]
 omit = ["*/migrations/*", "*/tests/*", "*/tests.py"]
+# tests/test_settings.py loads each settings module in a child interpreter; measure those too.
+parallel = true
+patch = ["subprocess"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+skip_covered = true

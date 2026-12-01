@@ -31,7 +31,9 @@ DUMP = (
 
 
 def run(env: dict[str, str], code: str = "import django; django.setup()", *args: str):
-    clean = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "VIRTUAL_ENV")}
+    keep = ("PATH", "HOME", "LANG", "VIRTUAL_ENV")
+    # COVERAGE_* lets coverage's subprocess patch measure the child interpreter.
+    clean = {k: v for k, v in os.environ.items() if k in keep or k.startswith("COVERAGE_")}
     clean["ENV_FILE"] = os.devnull  # never pick up a developer's .env
     clean.update(env)
     return subprocess.run(  # noqa: S603
