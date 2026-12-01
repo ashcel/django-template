@@ -1,0 +1,18 @@
+[flake8]
+max-line-length = 120
+# Generated code (Django forms/admin plumbing) legitimately branches a lot.
+max-complexity = 20
+filename = *.py
+ignore = E302,W503,E203
+exclude =
+  */migrations/*
+  */node_modules/*
+  */static_src/*
+  .git
+  .env
+  .venv
+  env
+  venv
+  ENV
+  env.bak
+  venv.bak

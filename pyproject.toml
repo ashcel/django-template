@@ -1,0 +1,23 @@
+[tool.black]
+line-length = 120
+target-version = ["py311"]
+extend-exclude = "/(migrations|node_modules|static_src)/"
+
+[tool.isort]
+profile = "black"
+line_length = 120
+known_first_party = ["config", "apps"]
+extend_skip_glob = ["*/migrations/*", "*/node_modules/*"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.development"
+python_files = ["tests.py", "test_*.py", "*_tests.py"]
+addopts = "--reuse-db"
+testpaths = ["apps"]
+
+[tool.coverage.run]
+omit = [
+  "*/migrations/*",
+  "*/tests/*",
+  "*/venv/*",
+]

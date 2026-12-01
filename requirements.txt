@@ -1,0 +1,31 @@
+# Core
+Django==5.2.16
+python-dotenv==1.2.2
+
+# API
+djangorestframework==3.17.1
+djangorestframework-simplejwt==5.5.1
+django-filter==26.1
+django-cors-headers==4.9.0
+
+# Tooling
+django-extensions==4.1
+django-tailwind==4.5.0
+
+# Media handling
+Pillow==12.3.0
+python-magic==0.4.27
+filetype==1.2.0
+ffmpy==1.0.0
+
+# Database
+psycopg2-binary==2.9.12
+
+# Deployment
+gunicorn==26.0.0
+whitenoise==6.12.0
+
+# Optional — config/settings/production.py activates these when the matching
+# env vars are set (AWS_STORAGE_BUCKET_NAME / SENTRY_DSN). Uncomment first.
+# django-storages[s3]==1.14.6
+# sentry-sdk==2.42.0

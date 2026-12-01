@@ -1,0 +1,107 @@
+# syntax=docker/dockerfile:1
+#
+# Production image for the Django app.
+#
+# Build:
+#   docker build -f docker/Dockerfile.prod -t app:latest .
+#
+# Run (expects real env vars supplied at runtime, e.g. via `--env-file .env`):
+#   docker run --rm -p 8000:8000 --env-file .env app:latest
+
+########################################
+# Stage 1: builder — compile wheels
+########################################
+FROM python:3.11-slim AS builder
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        gcc \
+        libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+
+COPY requirements.txt ./
+
+# gunicorn is the production WSGI server; build it into the wheel cache
+# alongside the app's own requirements so the runtime stage never needs
+# network access.
+RUN pip install --upgrade pip wheel setuptools \
+    && pip wheel --no-cache-dir --wheel-dir /wheels -r requirements.txt gunicorn
+
+########################################
+# Stage 2: runtime — slim image, only what's needed to run the app
+########################################
+FROM python:3.11-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+# Runtime-only system libraries:
+#   libpq5   - PostgreSQL client library (psycopg2)
+#   libmagic1 - required by python-magic
+#   ffmpeg   - required by ffmpy
+#   curl     - used by the HEALTHCHECK below
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libpq5 \
+        libmagic1 \
+        ffmpeg \
+        curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Non-root user the app runs as.
+RUN addgroup --system app && adduser --system --ingroup app --home /app --no-create-home app
+
+WORKDIR /app
+
+COPY --from=builder /wheels /wheels
+COPY requirements.txt ./
+
+RUN pip install --upgrade pip \
+    && pip install --no-index --find-links=/wheels -r requirements.txt gunicorn \
+    && rm -rf /wheels
+
+COPY . .
+
+RUN mkdir -p /app/staticfiles /app/media
+
+# Build-time-only settings so `collectstatic` can import config.settings.production
+# (which requires SECRET_KEY / DB_NAME / DB_USER / DB_PASSWORD to be present).
+# These values are never baked into the final image's ENV — they only exist
+# for the duration of this RUN — and are replaced by real runtime env vars
+# (see compose.yaml / env_file) when the container actually starts.
+RUN DJANGO_SETTINGS_MODULE=config.settings.production \
+    DJANGO_ENV=production \
+    SECRET_KEY=dummy-build-time-secret-key \
+    DB_NAME=dummy \
+    DB_USER=dummy \
+    DB_PASSWORD=dummy \
+    python manage.py collectstatic --noinput
+
+RUN chown -R app:app /app
+
+ENV DJANGO_SETTINGS_MODULE=config.settings.production \
+    DJANGO_ENV=production
+
+USER app
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD curl -fsS http://localhost:8000/ -o /dev/null || exit 1
+
+CMD ["gunicorn", "config.wsgi:application", \
+     "--bind", "0.0.0.0:8000", \
+     "--workers", "3", \
+     "--threads", "2", \
+     "--worker-class", "gthread", \
+     "--timeout", "60", \
+     "--graceful-timeout", "30", \
+     "--access-logfile", "-", \
+     "--error-logfile", "-"]
