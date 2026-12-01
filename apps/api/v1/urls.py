@@ -12,8 +12,10 @@ from django.urls import include, path
 from rest_framework.routers import SimpleRouter
 
 from apps.accounts.views import MeView
+from apps.notes.views import NoteAPI
 
 router = SimpleRouter()
+router.register("notes", NoteAPI, basename="note")  # example resource
 
 urlpatterns = [
     path("auth/", include("apps.accounts.urls")),

@@ -39,6 +39,7 @@ LOCAL_APPS = [
     "apps.api",
     "apps.media",
     "apps.health",
+    "apps.notes",  # example resource, delete with docs/example-notes.md
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
