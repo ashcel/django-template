@@ -1,29 +1,34 @@
 """Authentication for the API.
 
-Tokens are issued and verified by ``djangorestframework-simplejwt``. Lifetimes,
-rotation and blacklisting live in ``SIMPLE_JWT`` in ``config/settings/base.py``;
-the token pair is minted by ``apps.api.methods.get_tokens_for_user``.
+Tokens are issued and verified by ``djangorestframework-simplejwt``. Lifetimes, rotation and
+blacklisting live in ``SIMPLE_JWT`` in ``config/settings/base.py``.
 
-Views import ``JWTAuthentication`` from here rather than from the library, so
-project-wide auth tweaks (extra claims, device binding, audit logging) have one
-obvious home. ``SessionAuthentication`` is re-exported for the same reason —
-it's what makes the browsable API usable while developing.
+Import ``JWTAuthentication`` from here rather than from the library, so project-wide auth tweaks
+(extra claims, device binding, audit logging) have one obvious home.
 """
 
-from rest_framework.authentication import SessionAuthentication  # noqa: F401
+from typing import Any
+
 from rest_framework_simplejwt.authentication import JWTAuthentication as SimpleJWTAuthentication
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.models import User
+from apps.accounts.services import touch_last_seen
+
 
 class JWTAuthentication(SimpleJWTAuthentication):
-    """Project hook point for simplejwt's bearer-token authentication."""
+    """Bearer-token auth that also records ``last_seen_at`` (at most once per 5 minutes)."""
+
+    def authenticate(self, request: Any) -> tuple[Any, Any] | None:
+        result = super().authenticate(request)
+        if result is not None:
+            user = result[0]
+            if isinstance(user, User):
+                touch_last_seen(user)
+        return result
 
 
-def token_pair_for_user(user) -> dict:
+def token_pair_for_user(user: User) -> dict[str, str]:
     """Mint an access/refresh pair. Add custom claims here, once."""
     refresh = RefreshToken.for_user(user)
-
-    return {
-        "access": str(refresh.access_token),
-        "refresh": str(refresh),
-    }
+    return {"access": str(refresh.access_token), "refresh": str(refresh)}

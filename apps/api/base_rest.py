@@ -1,94 +1,86 @@
 """CRUD viewsets.
 
-``BaseREST`` is the one to use. It is plain DRF — list/create/retrieve/update/
-partial_update/destroy come from the standard mixins, so filtering, pagination,
-permissions and the browsable API all behave the way the DRF docs say they do.
-The project-specific parts are: rows are addressed by their public ``uid``,
-errors come out in the ``{"error", "code"}`` shape, and ``owner_field`` stamps
-the caller onto new rows.
+``BaseREST`` is plain DRF: list/create/retrieve/update/partial_update/destroy come from the standard
+mixins, so filtering, pagination, permissions and the browsable API behave as the DRF docs say.
+What the project adds: rows are addressed by ``public_id`` (never the pk), errors use the envelope
+from ``apps.core.exceptions``, and ``owner_field`` stamps the caller onto new rows.
 
-``ReadOnlyREST`` is the same thing without the write actions.
+Permissions come from ``REST_FRAMEWORK["DEFAULT_PERMISSION_CLASSES"]`` (``IsAuthenticated``). A public
+endpoint opts out explicitly with ``permission_classes = [AllowAny]``.
 
-``FormBasedREST`` is the alternative for projects that also render server-side
-pages and want one set of validation rules for both.
+``ReadOnlyREST`` is the same without the write actions.
 """
 
-from rest_framework import mixins
-from rest_framework.response import Response
+from typing import Any
 
-from apps.api.base_api import BaseAPI
-from config.exceptions import APIException, APINotFound
+from django.core.exceptions import ValidationError
+from django.db.models import Model, QuerySet
+from rest_framework import mixins, viewsets
+from rest_framework.serializers import BaseSerializer
+
+from apps.core.exceptions import NotFound
 
 
-class RESTBase(BaseAPI):
-    """Shared configuration for the REST viewsets below.
+class RESTBase(viewsets.GenericViewSet):
+    """Shared configuration. Carries no actions; inherit ``BaseREST`` or ``ReadOnlyREST``.
 
-    Not useful on its own — it carries no actions. Inherit ``BaseREST`` or
-    ``ReadOnlyREST``, or compose your own action set — ``RESTBase`` first, so
-    its ``perform_create`` wins over ``CreateModelMixin``'s no-op one::
+    To compose your own action set, put ``RESTBase`` first so its ``perform_create`` wins over the
+    no-op one in ``CreateModelMixin``::
 
-        class ArticleAPI(RESTBase, mixins.ListModelMixin, mixins.CreateModelMixin):
-            ...
+        class ArticleAPI(RESTBase, mixins.ListModelMixin, mixins.CreateModelMixin): ...
     """
 
-    #: Model the viewset operates on. Used by the default get_queryset().
-    model = None
+    #: Model the viewset operates on. Used by the default ``get_queryset()``.
+    model: type[Model] | None = None
 
-    #: Single serializer for both input and output.
-    serializer_class = None
+    #: Single serializer for input and output.
+    serializer_class: type[BaseSerializer] | None = None
 
     #: Optional lighter serializer for the list action.
-    list_serializer_class = None
+    list_serializer_class: type[BaseSerializer] | None = None
 
-    #: django-filter FilterSet driving the query parameters.
-    filterset_class = None
+    #: django-filter ``FilterSet`` driving the query parameters.
+    filterset_class: Any = None
 
     #: Fields ``?search=`` looks in.
-    search_fields = []
+    search_fields: list[str] = []
 
-    #: Fields ``?ordering=`` may sort by; prefix with "-" in the request for
-    #: descending. ``ordering`` below is the default when none is given.
-    ordering_fields = ["created_on", "updated_on"]
-    ordering = ["-created_on"]
+    #: Fields ``?ordering=`` may sort by (prefix with "-" for descending). ``ordering`` is the default.
+    ordering_fields = ["created_at", "updated_at"]
+    ordering = ["-created_at"]
 
-    #: Name of the FK to auth.User that is auto-filled on create, e.g. "actor".
-    #: Leave None when rows have no owner.
-    owner_field = None
+    #: Name of the FK to the user model that is filled on create, e.g. "owner". None when rows have no owner.
+    owner_field: str | None = None
 
-    #: Rows are addressed by their public uid, never by the database pk.
-    lookup_field = "uid"
+    #: Rows are addressed by their public id, never by the database pk.
+    lookup_field = "public_id"
 
-    def get_queryset(self):
+    def get_queryset(self) -> QuerySet[Any]:
         if self.model is None:
             raise NotImplementedError(f"{type(self).__name__} must set `model` or override get_queryset()")
-
         return self.model._default_manager.all()
 
-    def get_serializer_class(self):
+    def get_serializer_class(self) -> type[BaseSerializer]:
         if self.action == "list" and self.list_serializer_class:
             return self.list_serializer_class
-
         if self.serializer_class is None:
             raise NotImplementedError(
                 f"{type(self).__name__} must set `serializer_class` or override get_serializer_class()"
             )
-
         return self.serializer_class
 
-    def get_object(self):
-        """Fetch by uid, respecting get_queryset() and object permissions."""
-        queryset = self.get_queryset()
+    def get_object(self) -> Any:
+        """Fetch by ``public_id``. A malformed id is a 404, like a missing row."""
+        queryset = self.filter_queryset(self.get_queryset())
         lookup = self.kwargs[self.lookup_url_kwarg or self.lookup_field]
-
         try:
             instance = queryset.get(**{self.lookup_field: lookup})
-        except queryset.model.DoesNotExist:
-            raise APINotFound()
-
+        except (queryset.model.DoesNotExist, ValidationError, ValueError) as exc:
+            raise NotFound() from exc
         self.check_object_permissions(self.request, instance)
         return instance
 
-    def perform_create(self, serializer):
+    def perform_create(self, serializer: BaseSerializer) -> None:
         if self.owner_field:
             serializer.save(**{self.owner_field: self.request.user})
         else:
@@ -105,88 +97,33 @@ class BaseREST(
 ):
     """Full CRUD over one model.
 
-    Minimal usage::
+    ::
 
         class ArticleAPI(BaseREST):
             model = Article
             serializer_class = ArticleSerializer
-            REQUIRES_AUTH = True
-            owner_field = "actor"
+            owner_field = "owner"
             search_fields = ["title"]
 
     Endpoints produced by the router::
 
-        GET    /articles/          list      (paginated, filtered, searchable)
-        POST   /articles/          create    (owner_field stamped on)
-        GET    /articles/{uid}/    retrieve
-        PUT    /articles/{uid}/    update
-        PATCH  /articles/{uid}/    partial_update
-        DELETE /articles/{uid}/    destroy
+        GET    /articles/               list      (paginated, filtered, searchable)
+        POST   /articles/               create    (owner_field stamped on)
+        GET    /articles/{public_id}/   retrieve
+        PUT    /articles/{public_id}/   update
+        PATCH  /articles/{public_id}/   partial_update
+        DELETE /articles/{public_id}/   destroy
 
-    Override ``get_queryset()`` for anything non-trivial — restricting rows to
-    the caller, ``select_related`` for the serializer, soft-delete filters::
+    Override ``get_queryset()`` for anything non-trivial. Call a selector that applies the
+    ``select_related``/``prefetch_related`` the serializer needs::
 
         def get_queryset(self):
-            return super().get_queryset().filter(actor=self.request.user)
+            return selectors.articles_for(self.request.user)
     """
 
 
 class ReadOnlyREST(RESTBase, mixins.ListModelMixin, mixins.RetrieveModelMixin):
-    """``list`` and ``retrieve`` only — for catalogues and reference data.
+    """``list`` and ``retrieve`` only, for catalogues and reference data.
 
-    The write actions are genuinely absent rather than merely undocumented, so
-    the router does not route POST/PUT/PATCH/DELETE at the viewset::
-
-        class CountryAPI(ReadOnlyREST):
-            model = Country
-            serializer_class = CountrySerializer
+    The write actions are absent, so the router does not route POST/PUT/PATCH/DELETE at the viewset.
     """
-
-
-class FormBasedREST(BaseREST):
-    """Alternative BaseREST that uses Django Forms for validation.
-
-    Use when you have a CMS that shares form logic with the API: the form owns
-    the rules, the serializer only shapes the response. Reads (list, retrieve)
-    and destroy still come from ``BaseREST``.
-    """
-
-    #: A ``config.forms.BaseModelForm`` subclass.
-    form_class = None
-
-    def get_form_class(self):
-        if self.form_class is None:
-            raise NotImplementedError(f"{type(self).__name__} must set `form_class`")
-
-        return self.form_class
-
-    def create(self, request, *args, **kwargs):
-        form = self.get_form_class()(data=request.data, files=request.FILES, actor=request.user)
-
-        if not form.is_valid():
-            raise APIException(code="form_invalid", message=form.errors)
-
-        instance = form.save()
-        return Response(self.get_serializer(instance=instance).data, status=201)
-
-    def update(self, request, *args, **kwargs):
-        partial = kwargs.pop("partial", False)
-        instance = self.get_object()
-
-        form = self.get_form_class()(
-            data=request.data,
-            files=request.FILES,
-            instance=instance,
-            actor=request.user,
-            update=partial,
-        )
-
-        if not form.is_valid():
-            raise APIException(code="form_invalid", message=form.errors)
-
-        instance = form.save()
-        return Response(self.get_serializer(instance=instance).data)
-
-    def partial_update(self, request, *args, **kwargs):
-        kwargs["partial"] = True
-        return self.update(request, *args, **kwargs)

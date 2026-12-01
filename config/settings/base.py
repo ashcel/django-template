@@ -8,6 +8,7 @@ Nothing here reads a secret or has a production fallback: ``local``, ``test`` an
 from datetime import timedelta
 
 from .components.env import BASE_DIR, env
+from .components.rest import REST_FRAMEWORK, SPECTACULAR_SETTINGS  # noqa: F401
 from .components.security import CSP_POLICY
 
 # Application definition
@@ -29,9 +30,11 @@ THIRD_PARTY_APPS = [
     "rest_framework_simplejwt",
     "rest_framework_simplejwt.token_blacklist",
     "django_filters",
+    "drf_spectacular",
 ]
 
 LOCAL_APPS = [
+    "apps.core",
     "apps.accounts",
     "apps.api",
     "apps.media",
@@ -112,27 +115,13 @@ STORAGES = {
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+AUTH_USER_MODEL = "accounts.User"
 
 # Content Security Policy (built into Django 6)
 
 SECURE_CSP = CSP_POLICY
 
-# Django REST framework
-
-REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": (
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
-        "rest_framework.authentication.SessionAuthentication",
-    ),
-    "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.AllowAny",),
-    "DEFAULT_PAGINATION_CLASS": "apps.api.pagination.StandardPagination",
-    "PAGE_SIZE": 20,
-    "DEFAULT_FILTER_BACKENDS": (
-        "django_filters.rest_framework.DjangoFilterBackend",
-        "rest_framework.filters.SearchFilter",
-        "rest_framework.filters.OrderingFilter",
-    ),
-}
+# Django REST framework and drf-spectacular live in components/rest.py
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
