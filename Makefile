@@ -5,7 +5,7 @@ RUN := $(UV) run
 MANAGE := $(RUN) python manage.py
 
 .DEFAULT_GOAL := help
-.PHONY: help install run test lint fmt typecheck check schema ci
+.PHONY: help install run test lint fmt typecheck check schema deploy ci
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*##' $(MAKEFILE_LIST) | sort | \
@@ -37,5 +37,8 @@ check: ## Run Django's system check framework
 schema: ## Migration drift check + OpenAPI schema validation (fails on any warning)
 	$(MANAGE) makemigrations --check --dry-run
 	$(MANAGE) spectacular --validate --fail-on-warn --file $${TMPDIR:-/tmp}/django-template-schema.yml
+
+deploy: ## Build and restart the systemd service from the current branch (refuses while the DB is behind)
+	./deploy/deploy.sh
 
 ci: install lint typecheck check schema test ## Everything CI runs, in order
