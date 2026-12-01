@@ -4,12 +4,15 @@ from typing import Any
 
 import structlog
 
+from apps.core.redaction import redact_sensitive
+
 _SHARED_PROCESSORS: list[Any] = [
     structlog.contextvars.merge_contextvars,
     structlog.stdlib.add_logger_name,
     structlog.stdlib.add_log_level,
     structlog.processors.TimeStamper(fmt="iso", utc=True),
     structlog.processors.StackInfoRenderer(),
+    redact_sensitive,
 ]
 
 
