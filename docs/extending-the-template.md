@@ -96,7 +96,7 @@ pip install celery[redis]
 import os
 from celery import Celery
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.development")
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.production")
 app = Celery("project")
 app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()
@@ -109,18 +109,9 @@ app.autodiscover_tasks()
 ## Storage & Files
 
 ### S3 / Cloud Storage
-Add `django-storages[s3]` with `uv add` and set these in
-`production.py`:
-
-```python
-if os.environ.get("AWS_STORAGE_BUCKET_NAME"):
-    STORAGES = {
-        "default": {"BACKEND": "storages.backends.s3.S3Storage"},
-        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
-    }
-    AWS_STORAGE_BUCKET_NAME = os.environ["AWS_STORAGE_BUCKET_NAME"]
-    ...
-```
+Add `django-storages[s3]` with `uv add`, then set `AWS_STORAGE_BUCKET_NAME` (plus the other
+`AWS_*` variables in `.env.example`). `production.py` switches the default storage to
+`storages.backends.s3.S3Storage` when the bucket is set; no code change needed.
 
 **Docs:** https://django-storages.readthedocs.io/
 
@@ -150,22 +141,10 @@ A starter workflow lives at `.github/workflows/ci.yml`. It runs:
 **Docs:** https://docs.github.com/en/actions
 
 ### Sentry error tracking
-```bash
-pip install sentry-sdk
-```
-
-```python
-# config/settings/production.py (already has the sentry block)
-if os.environ.get("SENTRY_DSN"):
-    import sentry_sdk
-    from sentry_sdk.integrations.django import DjangoIntegration
-
-    sentry_sdk.init(
-        dsn=os.environ["SENTRY_DSN"],
-        integrations=[DjangoIntegration()],
-        traces_sample_rate=0.1,
-    )
-```
+Already wired and inert: `config/settings/components/sentry.py` calls `sentry_sdk.init`
+from `production.py` only when `SENTRY_DSN` is set. Tune `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE`
+and `SENTRY_TRACES_SAMPLE_RATE` in the environment. sentry-sdk 3 dropped options such as
+`send_default_pii`; do not copy 1.x/2.x init snippets.
 
 ---
 
@@ -235,7 +214,7 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {
 ## Django-specific
 
 ### Debug Toolbar
-Not in the M1 dev group; wired in `development.py`:
+Not in the M1 dev group; wired in `local.py`:
 
 ```python
 if "debug_toolbar" not in INSTALLED_APPS:  # guard against double-add
@@ -246,15 +225,9 @@ if "debug_toolbar" not in INSTALLED_APPS:  # guard against double-add
 **Docs:** https://django-debug-toolbar.readthedocs.io/
 
 ### Cache
-```python
-# config/settings/base.py or production.py
-CACHES = {
-    "default": {
-        "BACKEND": "django.core.cache.backends.redis.RedisCache",
-        "LOCATION": os.environ.get("REDIS_URL", "redis://localhost:6379/1"),
-    }
-}
-```
+Set `CACHE_URL` (django-environ syntax): `rediscache://localhost:6379/1` for Redis,
+`dbcache://django_cache` (then `manage.py createcachetable`) or `locmemcache://`.
+Throttle counters must be shared across gunicorn workers, so avoid locmem in production.
 
 ### Admin theming
 ```bash

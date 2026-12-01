@@ -11,9 +11,10 @@ are mostly boilerplate-free, and a media app with upload validation.
   (`apps/api/authentication.py`), OTP-gated signup and password reset
   (`apps/api/v1/apis/account.py`).
 - **Split settings** — `config/settings/base.py` holds everything shared;
-  `development.py` and `production.py` layer environment-specific overrides
-  on top, selected at import time by the `DJANGO_ENV` variable (see
-  [Settings](#settings) below).
+  `local.py`, `test.py` and `production.py` layer environment-specific values
+  on top, selected by `DJANGO_SETTINGS_MODULE`. django-environ, Postgres via
+  `DATABASE_URL`, `CACHE_URL`, Django 6 `MAILERS`, built-in CSP, structlog and
+  an inert Sentry seam (see [Settings](#settings) below).
 - **Base model/serializer/viewset classes** — `config.models.BaseModel` (uuid
   `uid`, `created_on`/`updated_on`, optional `actor` owner),
   `apps.api.v1.serializers.base.BaseModelSerializer`, and
@@ -37,6 +38,7 @@ are mostly boilerplate-free, and a media app with upload validation.
 git clone <this-repo> myproject && cd myproject
 cp .env.example .env          # then edit .env — see the file for what each var does
 make install                  # uv sync --frozen
+createdb django_template_dev  # local Postgres, DATABASE_URL defaults to postgres:///django_template_dev
 # apply the schema yourself with manage.py (no make target by design)
 make run                      # http://localhost:8000
 ```
@@ -73,14 +75,14 @@ make run                      # http://localhost:8000
 │   │   └── validators.py            # FileMediaValidator (type + size limits)
 ├── config/
 │   ├── settings/
-│   │   ├── base.py                 # shared settings, every os.environ read lives here (mostly)
-│   │   ├── development.py          # SQLite, console email
-│   │   ├── production.py           # Postgres, S3 storage, Sentry — all from the environment
-│   │   └── __init__.py             # picks development vs. production via DJANGO_ENV
+│   │   ├── base.py                 # shared settings: apps, middleware, DRF, CSP, CORS/CSRF lists
+│   │   ├── local.py                # DEBUG, Postgres dev DB, console mail, readable logs
+│   │   ├── test.py                 # pytest: Postgres, locmem mail/cache, MD5 hasher
+│   │   ├── production.py           # no defaults for SECRET_KEY/ALLOWED_HOSTS/DATABASE_URL, security block
+│   │   └── components/             # env, database, cache, mail, tasks, security, logging, sentry
 │   ├── models.py                   # BaseModel, BaseSharedFieldsModel, CustomImageField
 │   ├── exceptions.py               # APIException / APIAccessDenied / APINotFound / APIConflict
 │   ├── forms.py                    # BaseModelForm (used by FormBasedREST)
-│   ├── middleware.py               # RequestLogMiddleware
 │   ├── urls.py                     # mounts admin/ and api/
 │   ├── asgi.py / wsgi.py
 ├── pyproject.toml                  # deps, ruff, mypy, pytest, coverage config
@@ -97,35 +99,30 @@ make run                      # http://localhost:8000
 
 ## Settings
 
-`manage.py`, `config/wsgi.py` and `config/asgi.py` all default
-`DJANGO_SETTINGS_MODULE` to `config.settings`. That module
-(`config/settings/__init__.py`) does the actual environment switch:
+One selector: `DJANGO_SETTINGS_MODULE`. `manage.py` defaults to
+`config.settings.local`, pytest pins `config.settings.test`, and
+`config/wsgi.py` / `config/asgi.py` default to `config.settings.production`.
+There is no `DJANGO_ENV` switch.
 
-```python
-DJANGO_ENV = os.environ.get("DJANGO_ENV", "development").strip().lower()
+| Module | Database | Cache | Mail (`MAILERS`) | Tasks | Logs |
+|---|---|---|---|---|---|
+| `local` | `DATABASE_URL`, default `postgres:///django_template_dev` | `CACHE_URL`, default locmem | `MAILER_URL`, default console | Immediate | console |
+| `test` | same, no pool | locmem | locmem | Immediate | console, WARNING |
+| `production` | `DATABASE_URL` (required), native pool | `CACHE_URL`, default `dbcache://django_cache` | `MAILER_URL`, default `smtp://localhost:25` | Dummy (no worker ships) | JSON to stdout |
 
-if DJANGO_ENV in ("production", "prod"):
-    from .production import *
-else:
-    from .development import *
-```
+- `production` requires `SECRET_KEY`, `ALLOWED_HOSTS` and `DATABASE_URL`; a missing
+  one raises `ImproperlyConfigured` at import (`tests/test_settings.py`).
+- Security block (HTTPS redirect, secure cookies, HSTS, referrer/COOP/framing headers) and the
+  built-in CSP (`SECURE_CSP`) live in `components/security.py`. `check --deploy --fail-level WARNING`
+  passes with a real-length key (see Verification in `AGENTS.md`).
+- `CORS_ALLOWED_ORIGINS` and `CSRF_TRUSTED_ORIGINS` are separate lists. Only `local` allows every origin.
+- Email uses Django 6's `MAILERS`, built from `MAILER_URL`; the legacy `EMAIL_*` settings are not used.
+- Sentry initialises only when `SENTRY_DSN` is set (sentry-sdk 3).
+- Tests can opt into Django's `FETCH_RAISE` with the `fetch_raise` fixture; it becomes the default
+  once M3 rewrites the legacy auth layer that still lazy-loads `request.user.account`.
 
-So day to day you only ever set **`DJANGO_ENV`** (in `.env` or the shell):
-
-- `DJANGO_ENV=development` (default) → SQLite, console email backend,
-  `ALLOWED_HOSTS=["*"]`, `django_browser_reload`.
-- `DJANGO_ENV=production` → Postgres from `DB_*`, `SECRET_KEY`/`DB_NAME`/
-  `DB_USER`/`DB_PASSWORD` are required (no defaults — a missing var raises a
-  `KeyError` at boot), HSTS/SSL-redirect/secure-cookies on, optional S3
-  storage and Sentry if their variables are set.
-
-You can also bypass the switch entirely by pointing
-`DJANGO_SETTINGS_MODULE` straight at `config.settings.production` — but that
-only works as a real environment variable (see the note at the bottom of
-`.env.example`), since it's read before `.env` is loaded.
-
-Every setting that comes from the environment, with its default and whether
-it's required in production, is documented in **`.env.example`**.
+Every variable, its default and whether production requires it is in **`.env.example`**.
+Local database: `createdb django_template_dev`, then apply the schema yourself with `manage.py`.
 
 ## Auth flow
 
