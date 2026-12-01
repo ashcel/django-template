@@ -25,3 +25,7 @@ def test_processor_is_part_of_the_configured_pipeline():
     from config.settings.components.logging import _SHARED_PROCESSORS
 
     assert redact_sensitive in _SHARED_PROCESSORS
+
+
+def test_one_time_codes_are_masked():
+    assert redact({"email": "a@example.com", "code": "123456"}) == {"email": "a@example.com", "code": REDACTED}

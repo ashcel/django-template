@@ -4,7 +4,7 @@ from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 from django.db.models.functions import Lower
 
-from apps.core.models import PublicIdModel
+from apps.core.models import PublicIdModel, TimeStampedModel
 
 
 class UserManager(BaseUserManager):
@@ -54,3 +54,24 @@ class User(PublicIdModel, AbstractUser):
     @property
     def is_email_verified(self) -> bool:
         return self.email_verified_at is not None
+
+
+class OneTimeCode(TimeStampedModel):
+    """A short-lived numeric code mailed to a user. Only an HMAC of the code is stored."""
+
+    class Purpose(models.TextChoices):
+        VERIFY_EMAIL = "verify_email", "Verify email"
+        PASSWORD_RESET = "password_reset", "Password reset"
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="one_time_codes")
+    purpose = models.CharField(max_length=32, choices=Purpose)
+    code_hash = models.CharField(max_length=64)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "purpose", "-created_at"], name="accounts_otc_lookup_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.purpose} for user {self.user_id}"

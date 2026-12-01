@@ -15,6 +15,7 @@ SENSITIVE_KEYS = frozenset(
         "refresh",
         "access",
         "otp",
+        "code",
         "secret",
         "authorization",
         "cookie",
