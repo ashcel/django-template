@@ -1,7 +1,7 @@
 import pytest
 
 from apps.accounts.tests.factories import UserFactory
-from apps.media.models import Media
+from tests.sample.models import Item
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("apps.api.tests.urls")]
 
@@ -10,12 +10,12 @@ pytestmark = [pytest.mark.django_db, pytest.mark.urls("apps.api.tests.urls")]
 def rows(user):
     other = UserFactory()
     for name, owner in [("alpha.png", user), ("beta.png", user), ("gamma.png", other)]:
-        Media.objects.create(file_name=name, owner=owner)
+        Item.objects.create(name=name, owner=owner)
     return other
 
 
 def names(response):
-    return [row["file_name"] for row in response.data["results"]]
+    return [row["name"] for row in response.data["results"]]
 
 
 def test_default_ordering_is_newest_first(api_client, rows):
@@ -23,13 +23,13 @@ def test_default_ordering_is_newest_first(api_client, rows):
 
 
 def test_ordering_is_limited_to_ordering_fields(api_client, rows):
-    assert names(api_client.get("/catalogue/?ordering=file_name")) == ["alpha.png", "beta.png", "gamma.png"]
+    assert names(api_client.get("/catalogue/?ordering=name")) == ["alpha.png", "beta.png", "gamma.png"]
     # an unknown field is ignored rather than leaking a 500 or an arbitrary sort
     assert api_client.get("/catalogue/?ordering=owner__password").status_code == 200
 
 
 def test_pagination_page_size_is_capped(api_client, user):
-    Media.objects.bulk_create([Media(file_name=f"{n}.png") for n in range(130)])
+    Item.objects.bulk_create([Item(name=f"{n}.png") for n in range(130)])
 
     assert len(api_client.get("/catalogue/").data["results"]) == 20
     assert len(api_client.get("/catalogue/?page_size=50").data["results"]) == 50

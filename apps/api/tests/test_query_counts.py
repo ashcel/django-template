@@ -9,7 +9,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from apps.accounts.tests.factories import UserFactory
-from apps.media.models import Media
+from tests.sample.models import Item
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("apps.api.tests.urls")]
 
@@ -24,7 +24,7 @@ ENDPOINTS = [
 
 def make_rows(owner, count):
     others = [UserFactory() for _ in range(count)]
-    Media.objects.bulk_create([Media(file_name=f"{i}.png", owner=owner if i % 2 else others[i]) for i in range(count)])
+    Item.objects.bulk_create([Item(name=f"{i}.png", owner=owner if i % 2 else others[i]) for i in range(count)])
 
 
 def queries_for(client, url):

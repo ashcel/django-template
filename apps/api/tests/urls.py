@@ -1,4 +1,4 @@
-"""Throwaway URLconf: BaseREST / ReadOnlyREST wired over ``apps.media.Media`` (a real BaseModel + OwnedModel).
+"""Throwaway URLconf: BaseREST / ReadOnlyREST wired over ``tests.sample.Item`` (a real BaseModel + OwnedModel).
 
 Used by the api tests through ``@pytest.mark.urls`` and by the schema validation test, so the shipped
 schema stays empty until a project adds endpoints.
@@ -17,61 +17,61 @@ from apps.api.base_rest import BaseREST, ReadOnlyREST
 from apps.api.filters import BaseOwnerFilterSet
 from apps.api.permissions import IsOwner, IsOwnerOrReadOnly
 from apps.core.serializers import BaseModelSerializer, PublicIdRelatedField
-from apps.media.models import Media
+from tests.sample.models import Item
 
 
-class MediaSerializer(BaseModelSerializer):
+class ItemSerializer(BaseModelSerializer):
     owner = PublicIdRelatedField(read_only=True)
 
     class Meta(BaseModelSerializer.Meta):
-        model = Media
-        fields = [*BaseModelSerializer.Meta.fields, "file_name", "owner"]
+        model = Item
+        fields = [*BaseModelSerializer.Meta.fields, "name", "owner"]
 
 
-class MediaFilter(BaseOwnerFilterSet):
-    name = filters.CharFilter(field_name="file_name", lookup_expr="icontains")
+class ItemFilter(BaseOwnerFilterSet):
+    name = filters.CharFilter(field_name="name", lookup_expr="icontains")
 
     class Meta(BaseOwnerFilterSet.Meta):
-        model = Media
+        model = Item
         fields = [*BaseOwnerFilterSet.Meta.fields, "name"]
 
 
 class MineAPI(BaseREST):
     """Owner-scoped CRUD with every convention switched on."""
 
-    model = Media
-    serializer_class = MediaSerializer
-    filterset_class = MediaFilter
+    model = Item
+    serializer_class = ItemSerializer
+    filterset_class = ItemFilter
     owner_field = "owner"
-    search_fields = ["file_name"]
+    search_fields = ["name"]
     permission_classes = [*BaseREST.permission_classes, IsOwner]
 
     def get_queryset(self) -> QuerySet[Any]:
         if getattr(self, "swagger_fake_view", False):  # schema generation has no real user
-            return Media.objects.none()
-        return Media.objects.filter(owner=cast(User, self.request.user)).select_related("owner")
+            return Item.objects.none()
+        return Item.objects.filter(owner=cast(User, self.request.user)).select_related("owner")
 
 
 class CatalogueAPI(ReadOnlyREST):
-    model = Media
-    serializer_class = MediaSerializer
+    model = Item
+    serializer_class = ItemSerializer
     permission_classes = [AllowAny]
-    ordering_fields = ["created_at", "file_name"]
+    ordering_fields = ["created_at", "name"]
 
     def get_queryset(self) -> QuerySet[Any]:
-        return Media.objects.select_related("owner")
+        return Item.objects.select_related("owner")
 
 
 class SharedAPI(BaseREST):
     """Anyone authenticated reads, only the owner writes."""
 
-    model = Media
-    serializer_class = MediaSerializer
+    model = Item
+    serializer_class = ItemSerializer
     owner_field = "owner"
     permission_classes = [*BaseREST.permission_classes, IsOwnerOrReadOnly]
 
     def get_queryset(self) -> QuerySet[Any]:
-        return Media.objects.select_related("owner")
+        return Item.objects.select_related("owner")
 
 
 class BareAPI(ReadOnlyREST):

@@ -9,22 +9,22 @@ from rest_framework.viewsets import ModelViewSet
 from apps.accounts.tests.factories import UserFactory
 from apps.api.permissions import HasModelPerm, IsAdminOrReadOnly, IsEmailVerified
 from apps.core.serializers import BaseModelSerializer
-from apps.media.models import Media
+from tests.sample.models import Item
 
 pytestmark = pytest.mark.django_db
 factory = APIRequestFactory()
 view: Any = None
 
 
-class _MediaSerializer(BaseModelSerializer):
+class _ItemSerializer(BaseModelSerializer):
     class Meta(BaseModelSerializer.Meta):
-        model = Media
+        model = Item
         fields = BaseModelSerializer.Meta.fields
 
 
 class _PermView(ModelViewSet):
-    queryset = Media.objects.order_by("pk")
-    serializer_class = _MediaSerializer
+    queryset = Item.objects.order_by("pk")
+    serializer_class = _ItemSerializer
     permission_classes = [HasModelPerm]
 
 
@@ -39,7 +39,7 @@ def test_has_model_perm_checks_reads_too():
     assert _call("get", user).status_code == 403
 
     group = Group.objects.create(name="readers")
-    group.permissions.add(Permission.objects.get(codename="view_media"))
+    group.permissions.add(Permission.objects.get(codename="view_item"))
     user.groups.add(group)
     user = type(user).objects.get(pk=user.pk)  # drop the cached permission set
 
