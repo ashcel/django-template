@@ -16,10 +16,13 @@ Reusable Django + DRF project template: split settings, JWT/OTP account system, 
 - `apps/core/` — no tables: `models.py` (`TimeStampedModel`, `PublicIdModel`, `BaseModel`, `OwnedModel`), `exceptions.py` (domain errors + DRF handler = the error envelope), `serializers.py` (`PublicIdRelatedField`, `BaseModelSerializer`), `redaction.py`
 - `apps/accounts/` — custom email-login `User` (`AUTH_USER_MODEL`), `services.py` (`touch_last_seen`, OTP issue/consume, register/verify/login/reset flows), `OneTimeCode` (HMAC-hashed codes, attempt lock), `tasks.py` (`send_code_email` on `django.tasks`, enqueued on commit), `views.py`/`urls.py` (`/api/v1/auth/*`, `/api/v1/me/`)
 - `apps/api/` — `base_rest.py` (BaseREST/ReadOnlyREST, lookup by `public_id`), `authentication.py`, `permissions.py`, `filters.py`, `pagination.py`, `schema.py` (spectacular extensions), `urls.py` (`/api/schema/`, `/api/docs/`), `v1/urls.py`; `tests/urls.py` is a throwaway URLconf over `Media`
+- `apps/health/` — `/healthz` (liveness), `/readyz` (db/cache/migrations checks, 503 on failure); plain Django views, outside DRF
 - `apps/media/` — upload models + validators
 - `conftest.py` (root) — shared fixtures: `api_client`, `user`, `auth_client`, autouse `fetch_raise` (FETCH_RAISE; opt out with `@pytest.mark.lazy_fetch`); users come from `apps.accounts.tests.factories.UserFactory`
 - `tests/` — project-level tests (`test_settings.py`: settings contract, run in subprocesses)
-- `docs/` — adding-a-new-app, extending-the-template; design docs in `docs/design/` (SPEC.md, OVERRIDES.md — OVERRIDES wins)
+- `deploy/` — `gunicorn.conf.py` (env-driven, shared by systemd and the image), `systemd/` units + cleanup timer, `deploy.sh` (`make deploy`), `healthcheck.py`
+- `Dockerfile`, `compose.yaml`, `.dockerignore` — production container artifacts, validated statically only (never build/run here)
+- `docs/` — adding-a-new-app, extending-the-template, deploy-systemd, deploy-docker; design docs in `docs/design/` (SPEC.md, OVERRIDES.md — OVERRIDES wins)
 
 ## Commands (from Makefile; `make help` lists all)
 - Run: `make run` · Check: `make check` · Tests: `make test` · Typecheck: `make typecheck`
@@ -28,8 +31,9 @@ Reusable Django + DRF project template: split settings, JWT/OTP account system, 
 - Env var names: see `.env.example` (SECRET_KEY, ALLOWED_HOSTS, DATABASE_URL, CACHE_URL, MAILER_URL, CORS_ALLOWED_ORIGINS, CSRF_TRUSTED_ORIGINS, OTP_EXPIRY_MINUTES, OTP_MAX_ATTEMPTS, OTP_RESEND_COOLDOWN_SECONDS, ALLOW_UNVERIFIED_LOGIN, THROTTLE_*, NUM_PROXIES, AWS_*, SENTRY_*). Never commit `.env`.
 
 ## Deploy
-- No systemd unit or dev-deploy host exists yet for this project (none discovered).
-- Prod entrypoint: gunicorn on `config.wsgi`/`config.asgi`, static via whitenoise (`make collectstatic`). If serving on dev: systemd unit `django-template-web.service` + `dev-deploy django-template proxy <port>`.
+- Dev server: `deploy/systemd/django-template-web.service` (+ cleanup service/timer) behind Caddy; `make deploy` syncs, collectstatics, runs `check --deploy`, refuses while migrations are unapplied, then restarts. Setup: `docs/deploy-systemd.md`, then `dev-deploy django-template proxy 8000`.
+- Production: gunicorn via `deploy/gunicorn.conf.py` on `config.wsgi`, static via whitenoise; container path in `docs/deploy-docker.md`. The image never migrates on start.
+- Tasks: `django.tasks` Immediate (local/test), Dummy (production, no worker ships). `apps.core.tasks.retry_on` for retries.
 
 ## Gotchas
 - One selector, `DJANGO_SETTINGS_MODULE`: `manage.py` → `config.settings.local`, pytest → `config.settings.test`, wsgi/asgi → `config.settings.production`. There is no `DJANGO_ENV`.

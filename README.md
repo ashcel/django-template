@@ -69,6 +69,7 @@ make run                      # http://localhost:8000
 │   │   ├── urls.py                 # /api/schema/, /api/docs/, mounts each API version
 │   │   ├── v1/urls.py              # the router: register new viewsets here
 │   │   └── tests/                  # urls.py is a throwaway URLconf over Media used by the tests
+│   ├── health/                    # /healthz (liveness) and /readyz (db, cache, migrations; 503 on failure)
 │   └── media/                     # uploads
 │       ├── models.py                # Media, Image
 │       └── validators.py            # FileMediaValidator (type + size limits)
@@ -81,6 +82,8 @@ make run                      # http://localhost:8000
 │   │   └── components/             # env, database, cache, mail, rest, tasks, security, logging, sentry
 │   ├── urls.py                     # mounts admin/ and api/
 │   └── asgi.py / wsgi.py
+├── deploy/                         # gunicorn.conf.py, systemd/ units + timer, deploy.sh, healthcheck.py
+├── Dockerfile  compose.yaml  .dockerignore   # production container artifacts (never run on the dev server)
 ├── tests/                          # cross-app tests: settings contract, fetch mode
 ├── conftest.py                     # fixtures: fetch_raise (autouse), api_client, user, auth_client
 ├── pyproject.toml                  # deps, ruff, mypy, pytest, coverage config
@@ -114,6 +117,15 @@ There is no `DJANGO_ENV` switch.
 - Tests run in Django's `FETCH_RAISE` fetch mode (autouse `fetch_raise` fixture in `conftest.py`), so
   a lazy related load raises `FieldFetchBlocked` instead of silently becoming an N+1. Opt a test out with
   `@pytest.mark.lazy_fetch`.
+
+- Tasks use Django 6's built-in `django.tasks`: inline in local/test, `DummyBackend` in production (no worker
+  ships; see `docs/deploy-systemd.md`). `apps.core.tasks.retry_on` wraps a task function with retries.
+- Housekeeping: `manage.py cleanup_auth_tokens` (daily via `deploy/systemd/django-template-cleanup.timer`).
+
+## Deploy
+
+- Dev server: systemd + gunicorn + Caddy, `make deploy` (refuses while migrations are unapplied): `docs/deploy-systemd.md`.
+- Production containers: `Dockerfile`, `compose.yaml` (web + postgres + redis): `docs/deploy-docker.md`.
 
 Every variable, its default and whether production requires it is in **`.env.example`**.
 Local database: `createdb django_template_dev`, then apply the schema yourself with `manage.py`.
