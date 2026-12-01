@@ -9,7 +9,7 @@ Reusable Django + DRF project template: split settings, JWT/OTP account system, 
 - Python 3.13 (`.python-version`; `requires-python >=3.12`), Django 6.1.x, DRF 3.18, SimpleJWT 5.5.1, drf-spectacular 0.30 (works on 6.1, classifiers stop at 6.0), django-filter, django-cors-headers; managed with uv (`pyproject.toml` + `uv.lock`, venv in `.venv`)
 - Pillow, whitenoise, gunicorn
 - Config: django-environ; PostgreSQL 16 (psycopg 3, native pool) everywhere via `DATABASE_URL` (local default `postgres:///django_template_dev`, peer auth); `CACHE_URL`; `MAILER_URL` → Django 6 `MAILERS`; built-in `django.tasks` and CSP; structlog + django-structlog; sentry-sdk 3 (inert without `SENTRY_DSN`)
-- Tests: pytest + pytest-django + factory-boy; lint/format: ruff (line length 120); types: mypy + django-stubs
+- Tests: pytest + pytest-django + pytest-xdist + pytest-cov + factory-boy (branch coverage gate 85%, subprocess-measured); lint/format: ruff (line length 120); types: mypy + django-stubs
 
 ## Layout
 - `config/` — `settings/{base,local,test,production}.py` + `settings/components/` (env, database, cache, mail, rest, tasks, security, logging, sentry), `urls.py`
@@ -20,12 +20,13 @@ Reusable Django + DRF project template: split settings, JWT/OTP account system, 
 - `apps/media/` — upload models + validators
 - `conftest.py` (root) — shared fixtures: `api_client`, `user`, `auth_client`, autouse `fetch_raise` (FETCH_RAISE; opt out with `@pytest.mark.lazy_fetch`); users come from `apps.accounts.tests.factories.UserFactory`
 - `tests/` — project-level tests (`test_settings.py`: settings contract, run in subprocesses)
+- `.github/` — `workflows/ci.yml` (lint, typecheck, secrets, test+coverage on Postgres 16, checks, docker build-only) and `dependabot.yml` (uv, actions, docker); validate with `uvx check-jsonschema --builtin-schema vendor.github-workflows .github/workflows/ci.yml` (no `act`: needs Docker)
 - `deploy/` — `gunicorn.conf.py` (env-driven, shared by systemd and the image), `systemd/` units + cleanup timer, `deploy.sh` (`make deploy`), `healthcheck.py`
 - `Dockerfile`, `compose.yaml`, `.dockerignore` — production container artifacts, validated statically only (never build/run here)
 - `docs/` — adding-a-new-app, extending-the-template, deploy-systemd, deploy-docker; design docs in `docs/design/` (SPEC.md, OVERRIDES.md — OVERRIDES wins)
 
 ## Commands (from Makefile; `make help` lists all)
-- Run: `make run` · Check: `make check` · Tests: `make test` · Typecheck: `make typecheck`
+- Run: `make run` · Check: `make check` · Tests: `make test` · Coverage gate: `make cov` · Typecheck: `make typecheck`
 - Lint: `make lint` · Format: `make fmt` · Everything: `make ci`
 - Install deps: `make install` (`uv sync --frozen`); add deps with `uv add`
 - Env var names: see `.env.example` (SECRET_KEY, ALLOWED_HOSTS, DATABASE_URL, CACHE_URL, MAILER_URL, CORS_ALLOWED_ORIGINS, CSRF_TRUSTED_ORIGINS, OTP_EXPIRY_MINUTES, OTP_MAX_ATTEMPTS, OTP_RESEND_COOLDOWN_SECONDS, ALLOW_UNVERIFIED_LOGIN, THROTTLE_*, NUM_PROXIES, AWS_*, SENTRY_*). Never commit `.env`.
@@ -50,7 +51,10 @@ Reusable Django + DRF project template: split settings, JWT/OTP account system, 
 - Applying DB migrations needs Dee's explicit confirmation (no make target for it); `makemigrations` is fine.
 - Docker is banned to RUN on this server; production Docker artifacts arrive in a later milestone (see OVERRIDES.md) and are validated statically only.
 - Optional S3 (django-storages) and Sentry deps are not installed; prod settings activate them only when env vars are set.
-- Hooks: `uv run pre-commit install` (ruff + mypy + file hygiene).
+- Hooks: `uv run pre-commit install` (ruff + mypy + gitleaks + file hygiene). `.gitleaks.toml` allowlists the truncated JWT placeholder in docs.
+- Parametrize ids must be deterministic (no `uuid4()` in `parametrize`): xdist workers must collect identical test ids.
+- Every list endpoint (the `apps/api/tests/urls.py` ones today) has a query budget in `apps/api/tests/test_query_counts.py`; add new list endpoints to its `ENDPOINTS`. Warm up an authenticated client first (first call writes `last_seen`).
+- Coverage uses `patch = ["subprocess"]` so `tests/test_settings.py` child interpreters count; `tests/test_settings.py::run` forwards `COVERAGE_*` env for that.
 - Migrations dirs are excluded from ruff. `config/settings/*.py` keep F403/F405 (star imports of `base` are the layout).
 
 - Auth flows: every public auth view sets `authentication_classes = []` and a `throttle_scope` (`auth_login|auth_otp|auth_reset`, 5/min default). Responses for register/resend/reset are identical whether or not the email exists; wrong/expired/locked/unknown all return `invalid_code`; all login failures return `invalid_credentials`. Tests call `TestCase.captureOnCommitCallbacks(execute=True)` so the email task runs. Test settings raise throttle rates to 100000/min; throttle tests lower one scope via `monkeypatch.setitem(ScopedRateThrottle.THROTTLE_RATES, ...)`.
@@ -58,5 +62,5 @@ Reusable Django + DRF project template: split settings, JWT/OTP account system, 
 - `apps/api/authentication.py` imports `touch_last_seen` lazily: `accounts.services` imports simplejwt models, which cycle with DRF settings loading.
 
 ## Verification checklist
-1. `make check` 2. `make test` 3. `make lint` and `make typecheck` 4. `makemigrations --check --dry-run` shows no drift (or a new migration file is generated, not applied). 4b. `uv run python manage.py spectacular --validate --fail-on-warn --file $TMPDIR/schema.yml` passes.
+1. `make check` 2. `make cov` (or `make test`) 3. `make lint` and `make typecheck` 4. `makemigrations --check --dry-run` shows no drift (or a new migration file is generated, not applied). 4b. `uv run python manage.py spectacular --validate --fail-on-warn --file $TMPDIR/schema.yml` passes.
 5. Prod settings: `DJANGO_SETTINGS_MODULE=config.settings.production SECRET_KEY=<50+ chars> ALLOWED_HOSTS=example.com DATABASE_URL=postgres://u:p@localhost/db CSRF_TRUSTED_ORIGINS=https://example.com uv run python manage.py check --deploy --fail-level WARNING`

@@ -118,11 +118,27 @@ AVATAR_VALIDATOR = FileMediaValidator(
 ## DevOps & CI/CD
 
 ### GitHub Actions
-A starter workflow lives at `.github/workflows/ci.yml`. It runs:
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`. Jobs, all parallel:
 
-1. Lint (ruff check + ruff format --check)
-2. Check (makemigrations --check --dry-run)
-3. Test (pytest with Postgres service)
+1. `lint`: `make lint` (ruff check + format check)
+2. `typecheck`: `make typecheck` (mypy + django-stubs)
+3. `secrets`: gitleaks over the full git history
+4. `test`: `make cov` against a Postgres 16 service (parallel pytest, 85% branch-coverage gate)
+5. `checks`: `make check`, `make schema` (migration drift, OpenAPI), and `check --deploy --fail-level WARNING` on production settings
+6. `docker`: builds the production image without pushing it
+
+Validate the workflow offline (`act` needs a container runtime, which this server does not have):
+
+```bash
+uvx check-jsonschema --builtin-schema vendor.github-workflows .github/workflows/ci.yml
+uvx check-jsonschema --builtin-schema vendor.dependabot .github/dependabot.yml
+```
+
+`.github/dependabot.yml` keeps `uv.lock`, the workflow actions and the Dockerfile base images current
+(weekly, minor and patch updates grouped). Action versions are major tags; Dependabot proposes bumps.
+
+Secret scanning also runs locally through the `gitleaks` pre-commit hook; `.gitleaks.toml` extends the
+default rules and allowlists the truncated JWT placeholder used in the docs.
 
 **Docs:** https://docs.github.com/en/actions
 

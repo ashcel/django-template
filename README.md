@@ -26,8 +26,8 @@ error envelope, an OpenAPI schema and a media app with upload validation.
 - **Media app** — `apps/media` models file uploads with type-aware size/
   content-type validation (`apps/media/validators.py`) and cached image dimensions.
 - **Tooling** — uv (`pyproject.toml` + `uv.lock`, Python 3.13), ruff
-  (lint + format), mypy with django-stubs, pytest, and a `pre-commit`
-  config. `make help` lists the entry points.
+  (lint + format), mypy with django-stubs, pytest (xdist, 85% branch-coverage gate), GitHub
+  Actions CI, Dependabot, and a `pre-commit` config (ruff, mypy, gitleaks). `make help` lists the entry points.
 - **Documentation** — `docs/adding-a-new-app.md` (step-by-step) and
   `docs/extending-the-template.md` (auth, async, storage, CI/CD, API versioning, reference links).
 
@@ -88,7 +88,8 @@ make run                      # http://localhost:8000
 ├── conftest.py                     # fixtures: fetch_raise (autouse), api_client, user, auth_client
 ├── pyproject.toml                  # deps, ruff, mypy, pytest, coverage config
 ├── uv.lock  .python-version        # locked deps, Python 3.13
-├── .pre-commit-config.yaml  .gitignore  .env.example
+├── .github/                        # workflows/ci.yml, dependabot.yml
+├── .pre-commit-config.yaml  .gitleaks.toml  .gitignore  .env.example
 ├── Makefile  manage.py
 └── README.md
 ```
@@ -277,12 +278,13 @@ This walkthrough uses the real base classes in this template.
 | `install`   | `uv sync --frozen` |
 | `run`       | `manage.py runserver` |
 | `test`      | `pytest` |
+| `cov`       | `pytest -n auto --cov --cov-branch --cov-fail-under=85` |
 | `lint`      | `ruff check` + `ruff format --check` |
 | `fmt`       | `ruff check --fix` + `ruff format` |
 | `typecheck` | `mypy .` |
 | `check`     | `manage.py check` |
 | `schema`    | `makemigrations --check --dry-run` (no drift) + `spectacular --validate --fail-on-warn` |
-| `ci`        | install, lint, typecheck, check, schema, test |
+| `ci`        | install, lint, typecheck, check, schema, cov |
 
 Schema changes are applied by hand with `manage.py`; there is deliberately no
 make target for it. Git hooks: `uv run pre-commit install`.
