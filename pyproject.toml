@@ -23,6 +23,7 @@ dependencies = [
     "django-structlog>=11,<12",
     "sentry-sdk>=3.0.2,<4",
     "redis>=8.2,<9",
+    "drf-spectacular>=0.30,<0.31",
 ]
 
 [dependency-groups]
@@ -56,12 +57,6 @@ ignore = ["RUF012"]
 "**/tests/**" = ["S101", "S105", "S106"]
 "conftest.py" = ["S105", "S106"]
 "config/settings/*.py" = ["F403", "F405"]
-# Legacy pre-template code, replaced in M3 (core/accounts/api). Fixing DJ001 would alter models and
-# force a migration, so these rules stay off for the legacy files only.
-"apps/accounts/*.py" = ["B904", "DJ001"]
-"apps/api/*.py" = ["B904", "S311", "RUF005"]
-"apps/api/v1/**/*.py" = ["B904", "RUF005"]
-"config/models.py" = ["DJ001"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["config", "apps"]
@@ -75,19 +70,29 @@ warn_redundant_casts = true
 no_implicit_optional = true
 exclude = ["(^|/)migrations/", "^\\.venv/"]
 
+# New code is fully typed; legacy-ported modules (apps.media) are not held to this yet.
 [[tool.mypy.overrides]]
-module = ["magic.*", "ffmpy.*", "filetype.*", "factory.*", "environ.*"]
-ignore_missing_imports = true
+module = ["apps.core.*", "apps.accounts.*", "apps.api.*", "config.*"]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+warn_return_any = true
+no_implicit_reexport = true
 
-# Legacy pre-template code that M3 rewrites (core/accounts/api); not worth typing twice.
+# Tests are checked, but not forced to annotate every test function.
 [[tool.mypy.overrides]]
-module = [
-    "apps.api.*",
-    "apps.media.*",
-    "config.forms",
-    "config.models",
-]
+module = ["apps.core.tests.*", "apps.accounts.tests.*", "apps.api.tests.*"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+# apps.media is the legacy upload app, ported to the new base models in M3 but not retyped:
+# its rewrite is the optional `files` module (SPEC M8b). Remove this override then.
+[[tool.mypy.overrides]]
+module = ["apps.media.*"]
 ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = ["magic.*", "django_filters.*", "ffmpy.*", "filetype.*", "factory.*", "environ.*"]
+ignore_missing_imports = true
 
 [tool.django-stubs]
 django_settings_module = "config.settings.local"
