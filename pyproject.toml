@@ -11,14 +11,18 @@ dependencies = [
     "django-filter>=26.2,<27",
     "django-cors-headers>=4.9,<5",
     "django-extensions>=4.1,<5",
-    "python-dotenv>=1.2,<2",
     "pillow>=13.0,<14",
     "python-magic>=0.4.27,<0.5",
     "filetype>=1.2,<2",
     "ffmpy>=1.0,<2",
-    "psycopg[binary]>=3.3,<4",
+    "psycopg[binary,pool]>=3.3,<4",
     "gunicorn>=27.0,<28",
     "whitenoise>=6.12,<7",
+    "django-environ>=0.14,<0.15",
+    "structlog>=26.1,<27",
+    "django-structlog>=11,<12",
+    "sentry-sdk>=3.0.2,<4",
+    "redis>=8.2,<9",
 ]
 
 [dependency-groups]
@@ -72,7 +76,7 @@ no_implicit_optional = true
 exclude = ["(^|/)migrations/", "^\\.venv/"]
 
 [[tool.mypy.overrides]]
-module = ["magic.*", "ffmpy.*", "filetype.*", "factory.*", "sentry_sdk.*"]
+module = ["magic.*", "ffmpy.*", "filetype.*", "factory.*", "environ.*"]
 ignore_missing_imports = true
 
 # Legacy pre-template code that M3 rewrites (core/accounts/api); not worth typing twice.
@@ -86,13 +90,13 @@ module = [
 ignore_errors = true
 
 [tool.django-stubs]
-django_settings_module = "config.settings.development"
+django_settings_module = "config.settings.local"
 
 [tool.pytest.ini_options]
-DJANGO_SETTINGS_MODULE = "config.settings.development"
+DJANGO_SETTINGS_MODULE = "config.settings.test"
 python_files = ["tests.py", "test_*.py", "*_tests.py"]
 addopts = "--reuse-db --strict-markers"
-testpaths = ["apps"]
+testpaths = ["apps", "tests"]
 
 [tool.coverage.run]
 branch = true
