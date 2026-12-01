@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
@@ -195,3 +196,32 @@ def test_production_does_not_redirect_health_probes():
     cfg = dump(PROD_ENV, "SECURE_SSL_REDIRECT", "SECURE_REDIRECT_EXEMPT")
     assert cfg["SECURE_SSL_REDIRECT"] is True
     assert cfg["SECURE_REDIRECT_EXEMPT"] == [r"^healthz$", r"^readyz$"]
+
+
+def test_optional_modules_are_off_by_default():
+    cfg = dump(PROD_ENV, "INSTALLED_APPS")
+    assert "apps.media" not in cfg["INSTALLED_APPS"]
+    assert "apps.notifications" not in cfg["INSTALLED_APPS"]
+
+
+@pytest.mark.skipif(
+    find_spec("apps.media") is None or find_spec("apps.notifications") is None,
+    reason="an optional module was deleted",
+)
+def test_optional_apps_env_enables_modules_and_mounts_urls():
+    env = {**PROD_ENV, "OPTIONAL_APPS": "apps.notifications,apps.media"}
+    cfg = dump(env, "INSTALLED_APPS")
+    assert {"apps.media", "apps.notifications"} <= set(cfg["INSTALLED_APPS"])
+    code = "import django; django.setup(); from django.urls import resolve; print(resolve('/api/v1/media/').url_name)"
+    result = run(env, code)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().endswith("media-list")
+    off = run(PROD_ENV, code)
+    assert off.returncode != 0
+    assert "Resolver404" in off.stderr
+
+
+def test_s3_storage_needs_a_bucket():
+    assert dump(PROD_ENV, "STORAGES")["STORAGES"]["default"]["BACKEND"].endswith("FileSystemStorage")
+    s3 = dump({**PROD_ENV, "AWS_STORAGE_BUCKET_NAME": "bucket"}, "STORAGES")
+    assert s3["STORAGES"]["default"]["BACKEND"] == "storages.backends.s3.S3Storage"

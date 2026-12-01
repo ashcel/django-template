@@ -23,14 +23,15 @@ error envelope, an OpenAPI schema and a media app with upload validation.
   and `BaseModelSerializer`; a structlog processor that masks credentials.
 - **`apps/api`** — `BaseREST` / `ReadOnlyREST` (rows addressed by `public_id`), permissions,
   pagination, django-filter helpers and the drf-spectacular wiring (`/api/schema/`, `/api/docs/`).
-- **Media app** — `apps/media` models file uploads with type-aware size/
-  content-type validation (`apps/media/validators.py`) and cached image dimensions.
+- **Optional modules** (off by default, `OPTIONAL_APPS=apps.notifications,apps.media`, see
+  [`docs/optional-modules.md`](docs/optional-modules.md)) — `apps/notifications` (email via `MAILERS`, delivery log and
+  task) and `apps/media` (typed upload API with content sniffing, thumbnails, optional S3 storage).
 - **Tooling** — uv (`pyproject.toml` + `uv.lock`, Python 3.13), ruff
   (lint + format), mypy with django-stubs, pytest (xdist, 85% branch-coverage gate), GitHub
   Actions CI, Dependabot, and a `pre-commit` config (ruff, mypy, gitleaks). `make help` lists the entry points.
 - **Example resource** — `apps/notes` shows models, selectors, services, `BaseREST`, filters, factory and tests end
   to end. It is meant to be deleted: `docs/example-notes.md`.
-- **Documentation** — [`docs/new-project.md`](docs/new-project.md) (copier), [`docs/adding-a-new-app.md`](docs/adding-a-new-app.md),
+- **Documentation** — [`docs/optional-modules.md`](docs/optional-modules.md), [`docs/new-project.md`](docs/new-project.md) (copier), [`docs/adding-a-new-app.md`](docs/adding-a-new-app.md),
   [`docs/api-conventions.md`](docs/api-conventions.md), [`docs/example-notes.md`](docs/example-notes.md),
   [`docs/extending-the-template.md`](docs/extending-the-template.md), [`docs/upgrading-to-django-6.md`](docs/upgrading-to-django-6.md),
   deploy guides, and recipes for [Stripe webhooks](docs/recipe-stripe-webhooks.md) and [Channels](docs/recipe-channels.md).
@@ -78,12 +79,11 @@ Working on the template itself: clone it, skip the first two lines, and use `dja
 │   │   ├── schema.py               # spectacular extensions: bearer scheme, ErrorEnvelope
 │   │   ├── urls.py                 # /api/schema/, /api/docs/, mounts each API version
 │   │   ├── v1/urls.py              # the router: register new viewsets here
-│   │   └── tests/                  # urls.py is a throwaway URLconf over Media used by the tests
+│   │   └── tests/                  # urls.py is a throwaway URLconf over tests.sample.Item
 │   ├── notes/                     # example resource (selectors, services, BaseREST); delete per docs/example-notes.md
 │   ├── health/                    # /healthz (liveness) and /readyz (db, cache, migrations; 503 on failure)
-│   └── media/                     # uploads
-│       ├── models.py                # Media, Image
-│       └── validators.py            # FileMediaValidator (type + size limits)
+│   ├── media/                     # optional: uploads (models, validators, services, /api/v1/media/)
+│   └── notifications/             # optional: EmailLog, send_email, delivery task
 ├── config/
 │   ├── settings/
 │   │   ├── base.py                 # shared settings: apps, middleware, CSP, CORS/CSRF lists
@@ -178,7 +178,6 @@ This walkthrough uses the real base classes in this template.
        "apps.core",
        "apps.accounts",
        "apps.api",
-       "apps.media",
        "apps.articles",
    ]
    ```

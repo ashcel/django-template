@@ -31,7 +31,6 @@ LOCAL_APPS = [
     "apps.core",
     "apps.accounts",
     "apps.api",
-    "apps.media",
     "apps.articles",  # <-- add
 ]
 ```

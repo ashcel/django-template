@@ -82,7 +82,7 @@ Add `django-storages[s3]` with `uv add`, then set `AWS_STORAGE_BUCKET_NAME` (plu
 **Docs:** https://django-storages.readthedocs.io/
 
 ### Upload presets
-The `media` app (`apps/media/validators.py`) has `FileMediaValidator` that
+The optional `media` module (`apps/media/validators.py`, see [optional-modules.md](optional-modules.md)) has `FileMediaValidator` that
 checks file type + size. Add presets for different content types:
 
 ```python

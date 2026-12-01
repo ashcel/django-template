@@ -37,9 +37,11 @@ typecheck: ## Run mypy with the django-stubs plugin
 check: ## Run Django's system check framework
 	$(MANAGE) check
 
-schema: ## Migration drift check + OpenAPI schema validation (fails on any warning)
+schema: ## Migration drift + OpenAPI validation, with and without the optional modules (fails on any warning)
 	$(MANAGE) makemigrations --check --dry-run
 	$(MANAGE) spectacular --validate --fail-on-warn --file $${TMPDIR:-/tmp}/django-template-schema.yml
+	DJANGO_SETTINGS_MODULE=config.settings.test $(RUN) python manage.py makemigrations --check --dry-run
+	DJANGO_SETTINGS_MODULE=config.settings.test $(RUN) python manage.py spectacular --validate --fail-on-warn --file $${TMPDIR:-/tmp}/django-template-schema-all.yml
 
 deploy: ## Build and restart the systemd service from the current branch (refuses while the DB is behind)
 	./deploy/deploy.sh
