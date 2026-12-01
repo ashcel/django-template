@@ -5,14 +5,18 @@ queryset lazily, so the router cannot infer one)::
 
     router.register("articles", ArticleAPI, basename="article")
 
-Endpoints appear here as apps add them (auth flows arrive with M4).
+Accounts mounts ``auth/*`` and ``me/``; other apps add their endpoints as they arrive.
 """
 
 from django.urls import include, path
 from rest_framework.routers import SimpleRouter
 
+from apps.accounts.views import MeView
+
 router = SimpleRouter()
 
 urlpatterns = [
+    path("auth/", include("apps.accounts.urls")),
+    path("me/", MeView.as_view(), name="me"),
     path("", include(router.urls)),
 ]
