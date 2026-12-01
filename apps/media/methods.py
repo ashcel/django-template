@@ -112,9 +112,11 @@ def get_media_metadata(media: File, read_dimensions=False) -> MediaMetadata:
     # Python can't detect 3D formats, but browsers send the right mime. Only
     # trust the client's value when the sniffed type is the generic fallback,
     # so a content-type header alone can't smuggle an unexpected file through.
-    if content_type in ("text/plain", "application/octet-stream"):
-        if getattr(media, "content_type", None) in MEDIA_ACCEPTED_3D:
-            content_type = media.content_type
+    if (
+        content_type in ("text/plain", "application/octet-stream")
+        and getattr(media, "content_type", None) in MEDIA_ACCEPTED_3D
+    ):
+        content_type = media.content_type
 
     if content_type in MEDIA_ACCEPTED_VIDEO:
         file_type = MEDIA_TYPE_VIDEO
@@ -149,7 +151,7 @@ def get_media_metadata(media: File, read_dimensions=False) -> MediaMetadata:
     )
 
 
-def handle_media(media_file, thumbnail=None, actor=None):
+def handle_media(media_file, thumbnail=None, owner=None):
     """Create a Media row from an uploaded file, filling in the metadata."""
     metadata = get_media_metadata(media=media_file, read_dimensions=True)
 
@@ -159,7 +161,7 @@ def handle_media(media_file, thumbnail=None, actor=None):
         file_size=metadata.size,
         file_type=metadata.file_type,
         thumbnail=thumbnail,
-        actor=actor,
+        owner=owner,
     )
 
     media.set_metadata(MEDIA_METADATA_WIDTH, metadata.dimension_width)
@@ -251,10 +253,7 @@ def generate_thumbnail_from_image(file, content_type, thumbnail_size=THUMBNAIL_S
             image.thumbnail(thumbnail_size, Image.Resampling.LANCZOS)
 
             if content_type == "image/png":
-                if image.info.get("transparency"):
-                    image = image.convert("RGBA")
-                else:
-                    image = image.convert("RGB")
+                image = image.convert("RGBA") if image.info.get("transparency") else image.convert("RGB")
                 image.save(buffer, "PNG", quality=80)
             else:
                 image.convert("RGB").save(buffer, "JPEG", quality=80)

@@ -15,7 +15,7 @@ from apps.media.methods import get_media_metadata
 
 
 @deconstructible
-class FileMediaValidator(object):
+class FileMediaValidator:
     """Rejects uploads by sniffed content type and by size, per media type."""
 
     error_messages = {

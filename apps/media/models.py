@@ -1,5 +1,6 @@
 from django.db import models
 
+from apps.core.models import BaseModel, OwnedModel
 from apps.media.consts import (
     ALL_MEDIA_ACCEPTED,
     IMAGE_TYPE_CHOICES,
@@ -16,10 +17,9 @@ from apps.media.consts import (
 )
 from apps.media.methods import get_media_metadata
 from apps.media.validators import FileMediaValidator
-from config.models import BaseModel
 
 
-class Media(BaseModel):
+class Media(BaseModel, OwnedModel):
     """Any uploaded file — image, video, audio, 3D model or document.
 
     ``file_url`` lets a row point at an externally hosted asset (a CDN or a
@@ -32,10 +32,10 @@ class Media(BaseModel):
         blank=True,
         validators=[FileMediaValidator(content_types=ALL_MEDIA_ACCEPTED)],
     )
-    file_url = models.CharField(max_length=1000, null=True, blank=True)
+    file_url = models.CharField(max_length=1000, blank=True)
     metadata = models.JSONField(default=dict, null=True, blank=True)
     thumbnail = models.ImageField(upload_to="thumbnails", null=True, blank=True)
-    file_name = models.CharField(max_length=600, null=True, blank=True)
+    file_name = models.CharField(max_length=600, blank=True)
     file_size = models.IntegerField(null=True, blank=True)
     file_type = models.CharField(max_length=32, choices=MEDIA_TYPE_CHOICES, default=MEDIA_TYPE_IMAGE)
     status = models.CharField(max_length=32, default=MEDIA_STATUS_READY, choices=MEDIA_STATUS_CHOICES)
@@ -82,7 +82,7 @@ class Media(BaseModel):
         return None
 
 
-class Image(BaseModel):
+class Image(BaseModel, OwnedModel):
     """A plain image with its dimensions cached for layout decisions."""
 
     file = models.ImageField(upload_to="image", null=True, blank=True)
@@ -91,7 +91,7 @@ class Image(BaseModel):
     type = models.CharField(max_length=32, default=IMAGE_TYPE_RECTANGLE, choices=IMAGE_TYPE_CHOICES)
 
     def __str__(self):
-        return f"{self.uid}"
+        return str(self.public_id)
 
     @property
     def url(self):
