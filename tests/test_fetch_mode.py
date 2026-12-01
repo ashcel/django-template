@@ -1,18 +1,31 @@
+"""The suite runs in FETCH_RAISE by default (see the autouse ``fetch_raise`` fixture in conftest.py)."""
+
 import pytest
-from django.contrib.auth import get_user_model
 from django.core.exceptions import FieldFetchBlocked
 
-from apps.api.methods import create_account
+from apps.accounts.tests.factories import UserFactory
+from apps.media.models import Media
 
 
-def test_lazy_related_load_is_allowed_by_default(db):
-    create_account(username="a@example.com", password="Purple!Falcon42Nest")
-    user = get_user_model().objects.get(username="a@example.com")
-    assert user.account.pk
+def test_lazy_related_load_raises_by_default(db):
+    user = UserFactory()
+    Media.objects.create(file_name="a.png", owner=user)
+    media = Media.objects.get(file_name="a.png")
 
-
-def test_fetch_raise_blocks_lazy_related_load(db, fetch_raise):
-    create_account(username="b@example.com", password="Purple!Falcon42Nest")
-    user = get_user_model().objects.get(username="b@example.com")
     with pytest.raises(FieldFetchBlocked):
-        user.account  # noqa: B018
+        media.owner  # noqa: B018
+
+
+def test_select_related_still_works(db):
+    user = UserFactory()
+    Media.objects.create(file_name="a.png", owner=user)
+
+    assert Media.objects.select_related("owner").get(file_name="a.png").owner == user
+
+
+@pytest.mark.lazy_fetch
+def test_marker_opts_out_of_the_default(db):
+    user = UserFactory()
+    Media.objects.create(file_name="a.png", owner=user)
+
+    assert Media.objects.get(file_name="a.png").owner == user
