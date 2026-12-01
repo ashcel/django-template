@@ -1,0 +1,32 @@
+.git
+.gitignore
+.venv
+__pycache__
+*.py[cod]
+.mypy_cache
+.ruff_cache
+.pytest_cache
+.coverage
+htmlcov
+
+# Secrets and local state never enter the build context.
+.env
+.env.*
+!.env.example
+db.sqlite3
+media
+staticfiles
+
+# Not needed at runtime.
+docs
+tests
+**/tests
+conftest.py
+.pre-commit-config.yaml
+.github
+Makefile
+compose.yaml
+Dockerfile
+.dockerignore
+*.md
+!README.md
