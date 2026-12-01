@@ -6,6 +6,7 @@ Nothing here reads a secret or has a production fallback: ``local``, ``test`` an
 """
 
 from datetime import timedelta
+from importlib.util import find_spec
 
 from .components.env import BASE_DIR, env
 from .components.rest import REST_FRAMEWORK, SPECTACULAR_SETTINGS  # noqa: F401
@@ -37,12 +38,18 @@ LOCAL_APPS = [
     "apps.core",
     "apps.accounts",
     "apps.api",
-    "apps.media",
     "apps.health",
     "apps.notes",  # example resource, delete with docs/example-notes.md
 ]
 
-INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
+# Optional modules, off by default. Enable with one line in ``.env``:
+#   OPTIONAL_APPS=apps.notifications,apps.media
+# Their URLs mount themselves when installed. Delete a module's folder to remove it entirely.
+KNOWN_OPTIONAL_APPS = ["apps.notifications", "apps.media"]
+AVAILABLE_OPTIONAL_APPS = [app for app in KNOWN_OPTIONAL_APPS if find_spec(app)]
+OPTIONAL_APPS = env.list("OPTIONAL_APPS", default=[])
+
+INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS + OPTIONAL_APPS
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

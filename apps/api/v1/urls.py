@@ -8,6 +8,7 @@ queryset lazily, so the router cannot infer one)::
 Accounts mounts ``auth/*`` and ``me/``; other apps add their endpoints as they arrive.
 """
 
+from django.apps import apps
 from django.urls import include, path
 from rest_framework.routers import SimpleRouter
 
@@ -22,3 +23,8 @@ urlpatterns = [
     path("me/", MeView.as_view(), name="me"),
     path("", include(router.urls)),
 ]
+
+# Optional modules mount themselves when enabled (``OPTIONAL_APPS``, see config/settings/base.py).
+for _module in ("apps.media",):
+    if apps.is_installed(_module):
+        urlpatterns.append(path("", include(f"{_module}.urls")))

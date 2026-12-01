@@ -71,9 +71,9 @@ warn_redundant_casts = true
 no_implicit_optional = true
 exclude = ["(^|/)migrations/", "^\\.venv/"]
 
-# New code is fully typed; legacy-ported modules (apps.media) are not held to this yet.
+# New code is fully typed; tests are exempt below.
 [[tool.mypy.overrides]]
-module = ["apps.core.*", "apps.accounts.*", "apps.api.*", "config.*"]
+module = ["apps.core.*", "apps.accounts.*", "apps.api.*", "apps.media.*", "apps.notifications.*", "config.*"]
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
 warn_return_any = true
@@ -81,22 +81,16 @@ no_implicit_reexport = true
 
 # Tests are checked, but not forced to annotate every test function.
 [[tool.mypy.overrides]]
-module = ["apps.core.tests.*", "apps.accounts.tests.*", "apps.api.tests.*"]
+module = ["apps.core.tests.*", "apps.accounts.tests.*", "apps.api.tests.*", "apps.media.tests.*", "apps.notifications.tests.*"]
 disallow_untyped_defs = false
 disallow_incomplete_defs = false
-
-# apps.media is the legacy upload app, ported to the new base models in M3 but not retyped:
-# its rewrite is the optional `files` module (SPEC M8b). Remove this override then.
-[[tool.mypy.overrides]]
-module = ["apps.media.*"]
-ignore_errors = true
 
 [[tool.mypy.overrides]]
 module = ["magic.*", "django_filters.*", "ffmpy.*", "filetype.*", "factory.*", "environ.*"]
 ignore_missing_imports = true
 
 [tool.django-stubs]
-django_settings_module = "config.settings.local"
+django_settings_module = "config.settings.test"
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings.test"

@@ -9,6 +9,14 @@ from .components.rest import REST_FRAMEWORK as _BASE_REST
 from .components.tasks import IMMEDIATE
 
 DEBUG = False
+
+# Every optional module that is present is tested, whether or not a deployment enables it. A deleted module
+# drops out by itself. ``tests.sample`` holds the model the api/core tests use.
+INSTALLED_APPS = [
+    *INSTALLED_APPS,
+    *(app for app in AVAILABLE_OPTIONAL_APPS if app not in INSTALLED_APPS),
+    "tests.sample",
+]
 SECRET_KEY = "test-secret-key-not-for-deployment"  # noqa: S105
 ALLOWED_HOSTS = ["testserver", "localhost"]
 
