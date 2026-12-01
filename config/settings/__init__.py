@@ -1,23 +1,10 @@
-"""Settings entrypoint.
+"""Settings package.
 
-``DJANGO_SETTINGS_MODULE`` defaults to ``config.settings`` (see ``manage.py``),
-which loads ``base`` plus the environment specific module selected by the
-``DJANGO_ENV`` environment variable:
+Pick exactly one module per process with ``DJANGO_SETTINGS_MODULE``:
 
-    DJANGO_ENV=development   -> config.settings.development (default)
-    DJANGO_ENV=production    -> config.settings.production
+- ``config.settings.local``       developer machine (default for ``manage.py``)
+- ``config.settings.test``        pytest
+- ``config.settings.production``  deployed; the default for WSGI/ASGI, nothing has a fallback
 
-Pointing ``DJANGO_SETTINGS_MODULE`` straight at ``config.settings.production``
-works too and bypasses the detection below.
+Shared values live in ``base``; reusable blocks live in ``components/``.
 """
-
-import os
-
-from .base import *
-
-DJANGO_ENV = os.environ.get("DJANGO_ENV", "development").strip().lower()
-
-if DJANGO_ENV in ("production", "prod"):
-    from .production import *
-else:
-    from .development import *

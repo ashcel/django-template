@@ -1,28 +1,14 @@
 """Settings shared by every environment.
 
-Environment specific overrides live in ``development.py`` and ``production.py``.
+Nothing here reads a secret or has a production fallback: ``local``, ``test`` and
+``production`` supply ``SECRET_KEY``, ``ALLOWED_HOSTS``, ``DATABASES``, ``CACHES``,
+``MAILERS``, ``TASKS`` and ``LOGGING``. Reusable blocks live in ``components/``.
 """
 
-import os
 from datetime import timedelta
-from pathlib import Path
 
-from dotenv import load_dotenv
-
-# Build paths inside the project like this: BASE_DIR / "subdir".
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-
-load_dotenv(BASE_DIR / ".env")
-
-# SECURITY WARNING: production.py requires SECRET_KEY to be set explicitly.
-SECRET_KEY = os.environ.get("SECRET_KEY", "django-insecure-change-me-in-production")
-
-DEBUG = os.environ.get("DEBUG", "true").lower() == "true"
-
-SITE_URL = os.environ.get("SITE_URL", "http://localhost:8000")
-INTERNAL_IPS = os.environ.get("INTERNAL_IPS", "127.0.0.1").split(",")
-ALLOWED_HOSTS = [h for h in os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h]
-CSRF_TRUSTED_ORIGINS = [f"https://{host}" for host in ALLOWED_HOSTS if host not in ("*", "localhost", "127.0.0.1")]
+from .components.env import BASE_DIR, env
+from .components.security import CSP_POLICY
 
 # Application definition
 
@@ -37,6 +23,7 @@ DJANGO_APPS = [
 
 THIRD_PARTY_APPS = [
     "django_extensions",
+    "django_structlog",
     "corsheaders",
     "rest_framework",
     "rest_framework_simplejwt",
@@ -61,7 +48,9 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-    "config.middleware.RequestLogMiddleware",
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
+    # Binds request_id (honours X-Request-ID) and user_id to every log line of the request.
+    "django_structlog.middlewares.RequestMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -75,6 +64,7 @@ TEMPLATES = [
             "context_processors": [
                 "django.template.context_processors.debug",
                 "django.template.context_processors.request",
+                "django.template.context_processors.csp",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
             ],
@@ -85,13 +75,11 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
-# Database — overridden per environment.
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
-    }
-}
+# Project values
+
+SITE_URL = env.str("SITE_URL", default="http://localhost:8000")
+OTP_EXPIRY_MINUTES = env.int("OTP_EXPIRY_MINUTES", default=15)
+DEFAULT_FROM_EMAIL = env.str("DEFAULT_FROM_EMAIL", default="noreply@example.com")
 
 # Password validation
 
@@ -109,18 +97,25 @@ TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
 
-# Static files (CSS, JavaScript, Images)
+# Static and media files
 
-STATIC_URL = os.environ.get("STATIC_URL", "/static/")
-STATIC_ROOT = os.environ.get("STATIC_ROOT", BASE_DIR / "staticfiles")
+STATIC_URL = env.str("STATIC_URL", default="/static/")
+STATIC_ROOT = env.path("STATIC_ROOT", default=str(BASE_DIR / "staticfiles"))
 STATICFILES_DIRS = [BASE_DIR / "static"] if (BASE_DIR / "static").exists() else []
 
-MEDIA_URL = os.environ.get("MEDIA_URL", "/media/")
-MEDIA_ROOT = os.environ.get("MEDIA_ROOT", BASE_DIR / "media")
+MEDIA_URL = env.str("MEDIA_URL", default="/media/")
+MEDIA_ROOT = env.path("MEDIA_ROOT", default=str(BASE_DIR / "media"))
 
-# Default primary key field type
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Content Security Policy (built into Django 6)
+
+SECURE_CSP = CSP_POLICY
 
 # Django REST framework
 
@@ -147,38 +142,8 @@ SIMPLE_JWT = {
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
-# CORS
+# CORS and CSRF: separate explicit lists, never derived from ALLOWED_HOSTS.
 
 CORS_ALLOW_ALL_ORIGINS = False
-CORS_ALLOWED_ORIGINS = [o for o in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",") if o]
-
-# Email
-
-EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-EMAIL_HOST = os.environ.get("EMAIL_HOST", "localhost")
-EMAIL_PORT = int(os.environ.get("EMAIL_PORT", 25))
-EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
-EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "false").lower() == "true"
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "noreply@example.com")
-
-# Account
-
-OTP_EXPIRY_MINUTES = int(os.environ.get("OTP_EXPIRY_MINUTES", 15))
-
-# Logging
-
-LOG_HANDLER = os.environ.get("LOG_HANDLER", "console")
-LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
-
-LOGGING = {
-    "version": 1,
-    "disable_existing_loggers": False,
-    "formatters": {
-        "verbose": {"format": "[%(asctime)s] %(levelname)s %(name)s %(message)s"},
-    },
-    "handlers": {
-        "console": {"class": "logging.StreamHandler", "formatter": "verbose"},
-    },
-    "root": {"handlers": [LOG_HANDLER], "level": LOG_LEVEL},
-}
+CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
