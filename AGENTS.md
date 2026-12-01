@@ -14,7 +14,7 @@ Reusable Django + DRF project template: split settings, JWT/OTP account system, 
 ## Layout
 - `config/` — `settings/{base,local,test,production}.py` + `settings/components/` (env, database, cache, mail, rest, tasks, security, logging, sentry), `urls.py`
 - `apps/core/` — no tables: `models.py` (`TimeStampedModel`, `PublicIdModel`, `BaseModel`, `OwnedModel`), `exceptions.py` (domain errors + DRF handler = the error envelope), `serializers.py` (`PublicIdRelatedField`, `BaseModelSerializer`), `redaction.py`
-- `apps/accounts/` — custom email-login `User` (`AUTH_USER_MODEL`), `services.py` (`touch_last_seen`); OTP/auth flows arrive in M4
+- `apps/accounts/` — custom email-login `User` (`AUTH_USER_MODEL`), `services.py` (`touch_last_seen`, OTP issue/consume, register/verify/login/reset flows), `OneTimeCode` (HMAC-hashed codes, attempt lock), `tasks.py` (`send_code_email` on `django.tasks`, enqueued on commit), `views.py`/`urls.py` (`/api/v1/auth/*`, `/api/v1/me/`)
 - `apps/api/` — `base_rest.py` (BaseREST/ReadOnlyREST, lookup by `public_id`), `authentication.py`, `permissions.py`, `filters.py`, `pagination.py`, `schema.py` (spectacular extensions), `urls.py` (`/api/schema/`, `/api/docs/`), `v1/urls.py`; `tests/urls.py` is a throwaway URLconf over `Media`
 - `apps/media/` — upload models + validators
 - `conftest.py` (root) — shared fixtures: `api_client`, `user`, `auth_client`, autouse `fetch_raise` (FETCH_RAISE; opt out with `@pytest.mark.lazy_fetch`); users come from `apps.accounts.tests.factories.UserFactory`
@@ -25,7 +25,7 @@ Reusable Django + DRF project template: split settings, JWT/OTP account system, 
 - Run: `make run` · Check: `make check` · Tests: `make test` · Typecheck: `make typecheck`
 - Lint: `make lint` · Format: `make fmt` · Everything: `make ci`
 - Install deps: `make install` (`uv sync --frozen`); add deps with `uv add`
-- Env var names: see `.env.example` (SECRET_KEY, ALLOWED_HOSTS, DATABASE_URL, CACHE_URL, MAILER_URL, CORS_ALLOWED_ORIGINS, CSRF_TRUSTED_ORIGINS, OTP_EXPIRY_MINUTES, AWS_*, SENTRY_*). Never commit `.env`.
+- Env var names: see `.env.example` (SECRET_KEY, ALLOWED_HOSTS, DATABASE_URL, CACHE_URL, MAILER_URL, CORS_ALLOWED_ORIGINS, CSRF_TRUSTED_ORIGINS, OTP_EXPIRY_MINUTES, OTP_MAX_ATTEMPTS, OTP_RESEND_COOLDOWN_SECONDS, ALLOW_UNVERIFIED_LOGIN, THROTTLE_*, NUM_PROXIES, AWS_*, SENTRY_*). Never commit `.env`.
 
 ## Deploy
 - No systemd unit or dev-deploy host exists yet for this project (none discovered).
@@ -48,6 +48,10 @@ Reusable Django + DRF project template: split settings, JWT/OTP account system, 
 - Optional S3 (django-storages) and Sentry deps are not installed; prod settings activate them only when env vars are set.
 - Hooks: `uv run pre-commit install` (ruff + mypy + file hygiene).
 - Migrations dirs are excluded from ruff. `config/settings/*.py` keep F403/F405 (star imports of `base` are the layout).
+
+- Auth flows: every public auth view sets `authentication_classes = []` and a `throttle_scope` (`auth_login|auth_otp|auth_reset`, 5/min default). Responses for register/resend/reset are identical whether or not the email exists; wrong/expired/locked/unknown all return `invalid_code`; all login failures return `invalid_credentials`. Tests call `TestCase.captureOnCommitCallbacks(execute=True)` so the email task runs. Test settings raise throttle rates to 100000/min; throttle tests lower one scope via `monkeypatch.setitem(ScopedRateThrottle.THROTTLE_RATES, ...)`.
+- Behind Caddy set `NUM_PROXIES=1`, otherwise throttles key on the proxy IP (default 0 = REMOTE_ADDR only, safe against spoofed X-Forwarded-For).
+- `apps/api/authentication.py` imports `touch_last_seen` lazily: `accounts.services` imports simplejwt models, which cycle with DRF settings loading.
 
 ## Verification checklist
 1. `make check` 2. `make test` 3. `make lint` and `make typecheck` 4. `makemigrations --check --dry-run` shows no drift (or a new migration file is generated, not applied). 4b. `uv run python manage.py spectacular --validate --fail-on-warn --file $TMPDIR/schema.yml` passes.

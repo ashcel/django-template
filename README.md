@@ -9,7 +9,7 @@ error envelope, an OpenAPI schema and a media app with upload validation.
 - **Custom `User`** (`apps/accounts`) — email is the login (`USERNAME_FIELD`, unique
   case-insensitively), no `username`, plus `display_name`, `email_verified_at` and `last_seen_at`
   (written at most once per 5 minutes, cache-guarded). Roles are Django `Group`s and permissions.
-  The register/verify/login/refresh/logout/reset flows arrive with milestone M4.
+  Auth flows live in `apps.accounts`: `POST /api/v1/auth/{register,verify-email,resend-otp,login,refresh,logout,password-reset,password-reset/confirm}/` and `GET/PATCH /api/v1/me/`. Codes are 6 digits (CSPRNG), stored as an HMAC, locked after 5 misses, expire after `OTP_EXPIRY_MINUTES`; responses never reveal whether an email is registered; the endpoints are throttled per scope.
 - **DRF + SimpleJWT** — `apps.api.authentication.JWTAuthentication` is the project hook point;
   `DEFAULT_PERMISSION_CLASSES` is `IsAuthenticated`, so a public endpoint opts out with
   `permission_classes = [AllowAny]`.
