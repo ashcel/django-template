@@ -11,7 +11,7 @@ from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import update_last_login
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
@@ -172,3 +172,18 @@ def confirm_password_reset(*, email: str, code: str, new_password: str) -> None:
             user.email_verified_at = timezone.now()
         user.save(update_fields=["password", "email_verified_at"])
         revoke_refresh_tokens(user)
+
+
+def purge_stale_auth_data(*, code_retention: timedelta = timedelta(days=1)) -> dict[str, int]:
+    """Delete spent auth rows: one-time codes and JWT bookkeeping that can no longer matter.
+
+    A code is stale once it expired or was used, plus ``code_retention`` so a support lookup still
+    finds yesterday's attempt. Outstanding/blacklisted JWT rows go once the token itself expired,
+    the same rows SimpleJWT's ``flushexpiredtokens`` removes; doing it here keeps one entry point.
+    """
+    now = timezone.now()
+    cutoff = now - code_retention
+    codes, _ = OneTimeCode.objects.filter(Q(expires_at__lt=cutoff) | Q(used_at__lt=cutoff)).delete()
+    # BlacklistedToken rows cascade from their OutstandingToken.
+    tokens, _ = OutstandingToken.objects.filter(expires_at__lt=now).delete()
+    return {"one_time_codes": codes, "outstanding_tokens": tokens}
