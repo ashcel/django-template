@@ -26,6 +26,11 @@ dependencies = [
     "drf-spectacular>=0.30,<0.31",
 ]
 
+[project.optional-dependencies]
+s3 = [
+    "django-storages[s3]>=1.14,<2",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=9.2,<10",
