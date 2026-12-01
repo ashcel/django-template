@@ -80,6 +80,7 @@ Build a signed payload with a test secret instead of mocking Stripe:
 import json, time
 import stripe
 
+
 def signed(payload: dict, secret: str) -> dict:
     body = json.dumps(payload)
     ts = int(time.time())
