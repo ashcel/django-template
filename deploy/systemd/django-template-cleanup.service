@@ -1,0 +1,17 @@
+# One run of the housekeeping job. Started by django-template-cleanup.timer.
+[Unit]
+Description=django-template cleanup (expired one-time codes and JWT rows)
+After=network.target postgresql.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/code/work/django-template
+EnvironmentFile=/home/ubuntu/code/work/django-template/.env
+Environment=DJANGO_SETTINGS_MODULE=config.settings.production
+ExecStart=/home/ubuntu/code/work/django-template/.venv/bin/python manage.py cleanup_auth_tokens
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+RestrictSUIDSGID=true
