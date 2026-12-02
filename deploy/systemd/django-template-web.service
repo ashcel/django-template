@@ -1,0 +1,33 @@
+# Gunicorn behind Caddy. Copy to /etc/systemd/system/ and adjust User and the paths if the
+# project lives elsewhere. See docs/deploy-systemd.md.
+[Unit]
+Description=django-template web (gunicorn)
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/code/work/django-template
+EnvironmentFile=/home/ubuntu/code/work/django-template/.env
+Environment=DJANGO_SETTINGS_MODULE=config.settings.production
+Environment=PORT=8000
+Environment=NUM_PROXIES=1
+ExecStart=/home/ubuntu/code/work/django-template/.venv/bin/gunicorn config.wsgi -c deploy/gunicorn.conf.py
+ExecReload=/bin/kill -s HUP $MAINPID
+Restart=on-failure
+RestartSec=3
+KillMode=mixed
+TimeoutStopSec=40
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/home/ubuntu/code/work/django-template/media
+
+[Install]
+WantedBy=multi-user.target

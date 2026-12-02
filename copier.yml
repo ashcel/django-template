@@ -1,0 +1,46 @@
+# Stamp a new project:  uvx copier copy --trust <path-or-git-url-of-this-template> ~/code/work/<slug>
+# Pull template updates later:  uvx copier update --trust   (run inside the stamped project, committed tree)
+_min_copier_version: "9.4.0"
+_envops:
+  keep_trailing_newline: true
+
+# Only files ending in .jinja are rendered, so GitHub Actions `${{ }}` and docs stay verbatim.
+# Names are substituted by .copier/stamp.py, which is why --trust is required (it is a template task).
+_exclude:
+  - copier.yml
+  - .git
+  - .venv
+  - .env
+  - .coverage*
+  - htmlcov
+  - __pycache__
+  - "*.pyc"
+  - .pytest_cache
+  - .ruff_cache
+  - .mypy_cache
+  - db.sqlite3
+  - /media
+  - /docs/design
+
+_tasks:
+  - command: "python3 .copier/stamp.py '{{ project_name }}' '{{ project_slug }}' '{{ keep_notes | lower }}'"
+  - command: "rm -rf .copier"
+
+project_name:
+  type: str
+  help: Human-readable project name
+  default: My Project
+
+project_slug:
+  type: str
+  help: Kebab-case slug (repo, systemd units, service name)
+  default: "{{ project_name | lower | replace(' ', '-') | replace('_', '-') }}"
+  validator: >-
+    {% if not (project_slug | regex_search('^[a-z][a-z0-9]*(-[a-z0-9]+)*$')) %}
+    Use lowercase letters, digits and single hyphens, starting with a letter.
+    {% endif %}
+
+keep_notes:
+  type: bool
+  help: Keep the example `notes` app (a reference for services/selectors/BaseREST)?
+  default: false
