@@ -28,7 +28,7 @@ dependencies = [
 
 [project.optional-dependencies]
 s3 = [
-    "django-storages[s3]>=1.14,<2",
+    "django-storages[s3]>=1.14.6,<2",
 ]
 
 [dependency-groups]
